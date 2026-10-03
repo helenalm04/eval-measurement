@@ -1,0 +1,41 @@
+import numpy as np
+
+from evalmeasure.data import RATED_SYSTEMS, load, rating_to_100
+from evalmeasure.design import check_rated_items_are_v1, inclusion_probabilities, strata
+
+
+def test_table_shape():
+    d = load()
+    assert len(d.systems) == 21
+    assert len(d.items) == 165
+    assert d.n == 21 * 165
+    assert d.scores.shape == (d.n, len(d.scorers))
+
+
+def test_only_my_six_systems_are_rated():
+    d = load()
+    rated = {d.systems[s] for s in np.unique(d.system_idx[d.rated])}
+    assert rated == set(RATED_SYSTEMS)
+    assert d.rated.sum() == 300
+
+
+def test_rating_scale():
+    assert list(rating_to_100(np.array([1.0, 3.0, 5.0]))) == [0.0, 50.0, 100.0]
+
+
+def test_strata_match_the_sampling_code():
+    d = load()
+    check_rated_items_are_v1(d)
+    by = {s.bucket: s for s in strata(d)}
+    assert sum(s.population for s in by.values()) == 67
+    assert sum(s.sampled for s in by.values()) == 50
+    # the two small buckets were rated completely
+    assert by["structured_output"].fpc == 0.0
+    assert by["summarisation"].fpc == 0.0
+
+
+def test_inclusion_probabilities_add_up_to_50():
+    pop = {"a": 15, "b": 14, "c": 12, "d": 12, "e": 8, "f": 6}
+    p = inclusion_probabilities(pop)
+    expected = sum(p[b] * n for b, n in pop.items())
+    assert abs(expected - 50) < 1e-9
