@@ -129,6 +129,12 @@ def main(src: Path, out: Path) -> int:
             run = json.loads(path.read_text())
             if run["eval_set_version"] != EVAL_VERSION:
                 raise SystemExit(f"{path}: wrong eval set {run['eval_set_version']}")
+            # Two runs through an API mostly failed, so their "responses" are error
+            # messages and scoring them means nothing. I leave those runs out.
+            failed = run["generation_params"].get("n_generation_failures", 0)
+            if failed > len(run["results"]) // 10:
+                print(f"skipping {run['system']}: {failed} of {len(run['results'])} failed")
+                continue
             human = ratings.get(run["system"], {})
             for r in run["results"]:
                 by = {s["scorer"]: s for s in r["scores"]}

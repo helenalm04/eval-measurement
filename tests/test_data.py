@@ -8,9 +8,9 @@ from evalmeasure.design import check_rated_items_are_v1, inclusion_probabilities
 
 def test_table_shape():
     d = load()
-    assert len(d.systems) == 21
+    assert len(d.systems) == 19
     assert len(d.items) == 165
-    assert d.n == 21 * 165
+    assert d.n == 19 * 165
     assert d.scores.shape == (d.n, len(d.scorers))
 
 

@@ -12,7 +12,7 @@ code isn't public yet, so this page explains everything you need to read the dat
 | `items.jsonl` | the 165 benchmark questions, with references and stated constraints |
 | `responses.jsonl` | what each model wrote, plus my notes on 150 of the responses I rated |
 
-21 systems × 165 items = 3,465 rows. `scripts/extract_catalan.py` is how I built them
+19 systems × 165 items = 3,135 rows. `scripts/extract_catalan.py` is how I built them
 from the harness's raw output. It's there to show the process; you can't run it without
 the harness repo.
 
@@ -79,14 +79,15 @@ that matters for the statistics.
 | `base-fewshot` | Qwen2.5-1.5B-Instruct with few-shot examples in the prompt | yes |
 | `sft-600` | Qwen2.5-1.5B + my LoRA fine-tune | |
 | `qwen3b-base`, `qwen7b-base`, `qwen14b-base` | Qwen2.5 3B, 7B (4-bit) and 14B Instruct | |
-| `qwen2.5-7b` | Qwen2.5-7B-Instruct, through an API | |
-| `llama-3.1-8b` | Llama-3.1-8B-Instruct, through an API | |
 | `salamandra-2b` | BSC-LT/salamandra-2b-instruct, pretrained with Catalan | yes |
 | `sala-fewshot` | the same with few-shot examples | |
 | `sala-mixed`, `sala-constraints` | salamandra-2b + my LoRA fine-tunes | `sala-mixed` |
 | `salamandra-7b` | BSC-LT/salamandra-7b-instruct | |
 | `gpt-oss-20b`, `gpt-oss-120b` | OpenAI's open-weight models, through an API | `gpt-oss-120b` |
 | `qwen3.8-27b` | a 27B Qwen model, through an API | |
+
+I also ran Qwen2.5-7B and Llama-3.1-8B through an API, but most of those calls failed
+and the answers are error messages, so I left both runs out.
 
 The responses are outputs of the models above, and each model's own licence applies to
 them.
