@@ -64,9 +64,29 @@ I'm a native Catalan speaker. I rated 50 items for 6 systems, 300 ratings, on a 
 scale. For 150 of them (three systems) I also wrote down what was wrong, and those notes
 are in `responses.jsonl`.
 
-I didn't choose the 50 items. They are a seeded random sample from the 67 v1 items,
-stratified by bucket. `src/evalmeasure/design.py` explains how they were drawn and why
-that matters for the statistics.
+### How the 50 items were picked
+
+I didn't choose them. The harness drew them from the 67 v1 items with a fixed seed: up
+to 8 at random from each bucket, then 4 more at random from the 21 left over. Running
+that code again gives back exactly my 50 items, so I know how the sample was drawn
+instead of having to assume it.
+
+Inside a bucket both steps treat every item the same. So once you know how many items a
+bucket ended up with, every set of that size was equally likely, and each bucket is a
+simple random sample. That is what the stratified estimators in `docs/ppi.md` need.
+
+| bucket | items in v1 | rated |
+|---|---|---|
+| factual_qa | 12 | 8 |
+| instruction_following | 15 | 10 |
+| language_fidelity | 12 | 10 |
+| structured_output | 8 | 8 (all) |
+| summarisation | 6 | 6 (all) |
+| translation | 14 | 8 |
+
+This only covers v1. The 98 items I added later didn't exist when the sample was drawn,
+so they had no chance of being picked, and saying anything about them needs an
+assumption or a model.
 
 ## The systems
 

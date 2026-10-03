@@ -1,17 +1,6 @@
-"""Build the files in data/ from the raw output of my Catalan harness.
+"""Build the files in data/ from my Catalan harness's raw output.
 
-The harness code isn't public yet, so this script is here to show how the data was
-made rather than for anyone else to run. It reads the harness's JSON results and writes:
-
-- catalan.csv: one row per (system, item) with every scorer value, the harness score
-  and my 1-5 rating where I gave one
-- items.jsonl: the benchmark questions
-- responses.jsonl: what each model actually wrote, plus my notes where I wrote some
-
-I recompute the harness score here instead of trusting a stored number, so the CSV
-only depends on the raw scorer values and the weights below. Then I check it against
-the figures I reported at the time. If they disagree the script stops.
-"""
+The harness isn't public yet, so this is here to show how the data was made."""
 
 from __future__ import annotations
 
@@ -66,10 +55,7 @@ README_CHECK = {
 
 
 def harness(scores: list[dict[str, object]], *, gated: bool = True) -> float:
-    """Weighted mean of the scorers that judged, capped by the worst one if it is under 0.5.
-
-    With gated=False there is no cap, which gives the harness_ungated column.
-    """
+    """Weighted mean of the scorers, capped by the worst one if it is under 0.5."""
     judged = [s for s in scores if not s["abstained"]]
     # If every scorer abstained there is nothing to average, so the answer gets a
     # neutral 0.5. No scorers at all counts as 0.

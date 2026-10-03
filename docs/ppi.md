@@ -8,8 +8,8 @@ it is about 30 points more generous than I am. So the question here is:
 > best interval I can give for each system's mean human score? And how many ratings
 > is the harness actually worth?
 
-Prediction-powered inference (PPI) is a recipe for exactly this. This page derives
-everything I use from scratch. The numbers come from `scripts/run_ppi.py`, and the full
+Prediction-powered inference (PPI) is designed for this. This page works through
+everything I use from the start. The numbers come from `scripts/run_ppi.py`, and the full
 tables are in [`results/ppi.md`](../results/ppi.md). The data and the harness are
 described in [`data/README.md`](../data/README.md) (the harness code itself isn't public
 yet).
@@ -29,7 +29,7 @@ $\tilde f_h$. Bucket weights $w_h$ add up to 1.
 
 ## 2. Two targets
 
-Before any formula it matters what I'm estimating, because the two choices give
+First I need to be clear about what I'm estimating, because the two choices give
 different intervals and need different assumptions.
 
 **(a) The 67 v1 items, as a fixed finite population.** The target is
@@ -81,7 +81,7 @@ themselves are random draws.
 
 **Naive** uses only the harness: $\hat\theta_{\text{naive}} = \sum_h w_h \cdot
 (\text{mean of } f \text{ over all target items in } h)$. Under (a) this is a known
-number, so its standard error is zero. It is perfectly precise and wrong by the
+number, so its standard error is zero. It has no noise at all, but it is off by the
 harness's bias, which is the whole problem. Under (b) its standard error is just the
 noise from having finitely many items.
 
@@ -428,7 +428,7 @@ $t$ quantile with about $n - H$ degrees of freedom instead of 1.96.
 
 ## 10. What PPI can't do
 
-- **It says nothing about the 15 systems I didn't rate.** The rectifier is learned from
+- **It says nothing about the 13 systems I didn't rate.** The rectifier is learned from
   the system's own ratings. Without them all that's left is the naive harness mean,
   and the gpt-oss-120b vs sala-mixed contrast shows its bias ranges from 3 to 40 points
   depending on the system. Getting at unrated systems needs a model of how the bias

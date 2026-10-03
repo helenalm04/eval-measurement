@@ -131,7 +131,7 @@ permutations are used for every system, because the item is what gets shuffled.
 
 0 of the 19 systems have p < 0.05 (about 1 expected by chance if nothing differs).
 
-Per bucket, using the mean harness per item over the working systems:
+Per bucket, using the mean harness per item over all the systems:
 
 | bucket | v1 items | new items | new - v1 | p |
 |---|---|---|---|---|
@@ -143,7 +143,7 @@ Per bucket, using the mean harness per item over the working systems:
 | translation | 14 | 21 | -8.1 | 0.057 |
 
 Design sanity check: inside v1, rated minus unrated items (mean harness over the
-working systems, only buckets that have unrated items):
+systems, only buckets that have unrated items):
 +2.5, p = 0.628.
 
 ## Interval width against the number of rated items
@@ -212,7 +212,7 @@ Coverage (mean width in brackets).
 
 ## What this can't tell you
 
-Nothing here says anything about the 15 systems I didn't rate. PPI needs human
+Nothing here says anything about the 13 systems I didn't rate. PPI needs human
 ratings of the system being estimated to correct f; without them all that is left
 is the naive harness mean and its bias is unknown. That needs a model across
 systems.

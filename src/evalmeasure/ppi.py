@@ -1,31 +1,7 @@
 """Prediction-powered inference (PPI) for a system's mean human score.
 
-The idea: I have a few human ratings Y and a cheap prediction f (the harness, or a
-calibrated version of it) on every item. The mean of f over all items is precise but
-biased. The mean of Y on the rated items is unbiased but noisy. PPI uses f on all items
-and then corrects it with the average error Y - f on the rated items, so it stays
-unbiased and is less noisy whenever f tracks Y.
-
-Everything is on the 0-100 human scale, and stratified by bucket because that is how
-the rated items were sampled (see design.py). docs/ppi.md has the derivations.
-
-Two targets, picked with `Sample.finite`:
-
-- finite=True: the mean over a fixed list of items (the 67 v1 items). The rated items
-  are a simple random sample of each bucket, so the finite-population correction
-  applies and f on the unrated items is a known constant.
-- finite=False: the mean over a bigger population of "items like these" in each bucket.
-  The unrated items are then a random draw too, so the mean of f on them has its own
-  variance, and there is no finite-population correction.
-
-For a given lambda the estimator in each bucket h is
-
-    theta_h = mean(Y, rated) + lambda * (F_h - mean(f, rated))
-
-where F_h is the mean of f over all the bucket's items (finite target) or over the
-unrated ones (bigger target). lambda = 0 is the classical estimate, lambda = 1 is
-plain PPI, and PPI++ picks lambda to make the variance as small as possible.
-"""
+The harness is precise but biased, my ratings are unbiased but few. PPI uses the
+harness on every item and corrects it with the ratings. Derivations in docs/ppi.md."""
 
 from __future__ import annotations
 
@@ -43,12 +19,7 @@ BoolArray = NDArray[np.bool_]
 
 @dataclass(frozen=True)
 class Sample:
-    """Everything one estimate needs, for one system (or one paired difference).
-
-    `y` and `f_lab` are on the rated items, `f_unl` on the items in the target that
-    I didn't rate. `weights` gives each bucket's share of the target and sums to 1.
-    The item codes are only there so that two systems can be paired item by item.
-    """
+    """Ratings and predictions for one system, split by rated and unrated items."""
 
     y: FloatArray
     f_lab: FloatArray
@@ -75,6 +46,7 @@ class Estimate:
         return self.estimate - z * self.se, self.estimate + z * self.se
 
     def width(self, level: float = 0.95) -> float:
+        """Length of the interval."""
         lo, hi = self.ci(level)
         return hi - lo
 
@@ -88,10 +60,12 @@ class _Terms:
     c: float
 
     def variance(self, lam: float) -> float:
+        # This can only dip below zero through rounding, so I clip it.
         return max(self.a - 2 * lam * self.b + lam**2 * self.c, 0.0)
 
 
 def _var(x: FloatArray) -> float:
+    # One value has no spread to estimate, so it counts as 0.
     return float(np.var(x, ddof=1)) if len(x) > 1 else 0.0
 
 
@@ -114,12 +88,14 @@ def _buckets(s: Sample) -> list[tuple[float, FloatArray, FloatArray, FloatArray]
 
 
 def _terms(s: Sample) -> _Terms:
+    """The a, b and c of the variance formula (docs/ppi.md, section 5)."""
     a = b = c = 0.0
     for w, y, fl, fu in _buckets(s):
         n, m = len(y), len(fu)
         if s.finite:
             # Difference estimator under SRS without replacement: the variance is that
             # of the residual y - lambda*f, times the FPC. f on unrated items is fixed.
+            # Here the bucket size N_h is n + m.
             g = w**2 * (1 - n / (n + m)) / n
             a += g * _var(y)
             b += g * _cov(y, fl)
@@ -134,11 +110,13 @@ def _terms(s: Sample) -> _Terms:
 
 
 def _point(s: Sample, lam: float) -> float:
+    """The stratified estimate for a given lambda."""
     total = 0.0
     for w, y, fl, fu in _buckets(s):
         if s.finite:
             target_f = float(np.concatenate([fl, fu]).mean())
         else:
+            # With nothing unrated in the bucket the correction is just zero.
             target_f = float(fu.mean()) if len(fu) else float(fl.mean())
         total += w * (float(y.mean()) + lam * (target_f - float(fl.mean())))
     return total
@@ -155,11 +133,7 @@ def classical(s: Sample) -> Estimate:
 
 
 def optimal_lambda(s: Sample) -> float:
-    """The lambda that minimises the estimated variance, b / c.
-
-    It is one lambda shared by all buckets. Picking one per bucket would need a
-    covariance from 6-10 items each, which is too noisy to be worth it.
-    """
+    """The lambda with the smallest variance, b / c, shared by all buckets."""
     t = _terms(s)
     return t.b / t.c if t.c > 0 else 0.0
 
@@ -170,11 +144,7 @@ def ppi_plus_plus(s: Sample) -> Estimate:
 
 
 def naive(s: Sample) -> Estimate:
-    """Stratified mean of f over the target items, not using any human score.
-
-    For the finite target this is a known number, so its standard error is 0.
-    It is still wrong by the bias of f, which is the point of showing it.
-    """
+    """Mean of f over the target items, ignoring my ratings. Biased on purpose."""
     est = var = 0.0
     for w, _, fl, fu in _buckets(s):
         f_all = np.concatenate([fl, fu])
@@ -185,11 +155,7 @@ def naive(s: Sample) -> Estimate:
 
 
 def paired(a: Sample, b: Sample) -> Sample:
-    """Sample for the difference a - b, item by item.
-
-    Both systems answered the same items, so the rectifier works on the per-item
-    difference. That is what makes paired comparisons tight: item difficulty cancels.
-    """
+    """Sample for the difference a - b, matched item by item."""
     same = (
         np.array_equal(a.item_lab, b.item_lab)
         and np.array_equal(a.item_unl, b.item_unl)
@@ -212,10 +178,7 @@ def paired(a: Sample, b: Sample) -> Sample:
 
 
 def effective_extra_labels(classical_est: Estimate, other: Estimate, n: int) -> float:
-    """How many extra human ratings `other` is worth: n * (Var_classical / Var - 1).
-
-    Only meaningful when the variance goes like 1/n, so not for the finite target.
-    """
+    """How many extra ratings an estimator is worth compared with the classical one."""
     return n * (classical_est.se**2 / other.se**2 - 1)
 
 
@@ -227,13 +190,7 @@ def make_sample(
     target: BoolArray,
     finite: bool,
 ) -> Sample:
-    """Build a Sample for one system from row-level masks.
-
-    `f` is a prediction for every row of `data` (0-100). `target` picks the items the
-    mean is over and `labelled` the rows whose human score I use. Bucket weights are
-    the bucket shares among the target items. Rows are sorted by item so two systems
-    line up for `paired`.
-    """
+    """Build a Sample for one system from row masks."""
     rows = data.system_mask(system) & target
     lab = rows & labelled
     unl = rows & ~labelled
@@ -260,13 +217,10 @@ def make_sample(
 
 
 def features(data: Responses) -> FloatArray:
-    """One row per response: harness, ungated harness, each scorer, missing flags, bucket.
-
-    A scorer is NaN when it abstained or doesn't apply. I set it to 0 and add a 0/1
-    column saying it was missing, so the model can learn a separate level for that.
-    """
+    """Scorer features for the ridge predictor, one row per response."""
     s = data.scores
     buckets = sorted(set(data.bucket.tolist()))
+    # I leave out the first bucket, since the intercept already covers it.
     one_hot = np.stack([data.bucket == b for b in buckets[1:]], axis=1)
     x = np.column_stack(
         [data.harness, data.harness_ungated, np.nan_to_num(s, nan=0.0), np.isnan(s), one_hot]
@@ -276,12 +230,15 @@ def features(data: Responses) -> FloatArray:
 
 @dataclass(frozen=True)
 class Ridge:
+    """A fitted ridge model. Predictions are clipped to the 0-100 scale."""
+
     mean: FloatArray
     scale: FloatArray
     intercept: float
     coef: FloatArray
 
     def predict(self, x: FloatArray) -> FloatArray:
+        # np.clip's return type is too loose for mypy, so I name it here.
         out: FloatArray = np.clip(
             self.intercept + ((x - self.mean) / self.scale) @ self.coef, 0, 100
         )
@@ -292,6 +249,9 @@ def fit_ridge(x: FloatArray, y: FloatArray, alpha: float) -> Ridge:
     """Ridge on standardised columns, intercept not penalised."""
     mean = x.mean(axis=0)
     scale = x.std(axis=0)
+    # A column that is constant in the training rows (a scorer that never fired, say)
+    # would divide by zero. Leaving it unscaled is harmless, since it is all zeros
+    # after centring.
     scale[scale == 0] = 1.0
     z = (x - mean) / scale
     coef = np.linalg.solve(z.T @ z + alpha * np.eye(z.shape[1]), z.T @ (y - y.mean()))
@@ -307,17 +267,12 @@ def cross_fit(
     alpha: float = 10.0,
     seed: int = 0,
 ) -> FloatArray:
-    """Cross-fitted predictions for every row (Zrnic and Candes, 2024).
-
-    Labelled rows are split into folds by `groups` (the item), so all of an item's
-    ratings land in the same fold. A labelled row gets the prediction of the model
-    fitted without its fold. Unlabelled rows get the average of the fold models.
-    That way the human score that rectifies a row never helped fit the f for that row.
-    """
+    """Cross-fitted predictions, so no rating helps predict its own row."""
     rng = np.random.default_rng(seed)
     g = np.unique(groups[labelled])
     k = min(n_folds, len(g))
     fold_of = dict(zip(rng.permutation(g).tolist(), (np.arange(len(g)) % k).tolist(), strict=True))
+    # Items with no labelled rows get -1, which is never a fold.
     fold = np.array([fold_of.get(int(i), -1) for i in groups])
 
     pred = np.zeros(len(y), dtype=np.float64)
@@ -341,13 +296,8 @@ def stratified_permutation_test(
     n_perm: int,
     rng: np.random.Generator,
 ) -> tuple[FloatArray, FloatArray]:
-    """Weighted mean difference (group minus rest) within strata, and its p-value.
-
-    `values` is items x columns (one column per system). The group labels are
-    shuffled within each stratum and the same shuffle is used for every column,
-    since the item is the thing being shuffled. Returns the observed statistic and
-    a two-sided p-value per column.
-    """
+    """Group minus rest within buckets, with a permutation p-value per column."""
+    # This lets a 1-D array through as a single column.
     v = values.reshape(len(values), -1)
 
     def stat(g: BoolArray) -> FloatArray:
@@ -364,6 +314,8 @@ def stratified_permutation_test(
         for h in weights:
             idx = np.flatnonzero(strata == h)
             shuffled[idx] = rng.permutation(group[idx])
+        # The small tolerance stops rounding from turning an exact tie into a miss.
         hits += np.abs(stat(shuffled)) >= np.abs(observed) - 1e-12
+    # Counting the observed labels as one of the permutations, so p is never 0.
     p: FloatArray = (1 + hits) / (1 + n_perm)
     return observed, p

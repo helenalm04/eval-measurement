@@ -1,23 +1,7 @@
-"""How the 50 rated items were picked.
+"""How the 50 rated items were sampled, and the bucket sizes that follow from it.
 
-I didn't pick them by hand. My harness drew them from the 67-item v1 benchmark with a
-fixed seed:
-
-1. up to 8 items at random from each bucket,
-2. then 4 more at random from whatever was left, to get to 50.
-
-Running that code again on v1 gives back exactly my 50 items, so I know how the sample
-was drawn instead of having to assume it.
-
-Inside a bucket every item is treated the same by both steps, so once you know how
-many items a bucket ended up with (n_h), every set of that size was equally likely.
-That means each bucket is a simple random sample and the usual stratified formulas
-apply. Two buckets (structured_output with 8 items, summarisation with 6) were rated
-completely, so they have no sampling error at all.
-
-This only covers v1. The 98 items added in v3 didn't exist when the sample was drawn,
-so they had no chance of being picked, and saying anything about them needs a model.
-"""
+The items are a seeded random sample from the 67 v1 items: up to 8 per bucket, then 4
+more from what was left. data/README.md explains why this matters."""
 
 from __future__ import annotations
 
@@ -63,11 +47,7 @@ def strata(data: Responses) -> list[Stratum]:
 
 
 def inclusion_probabilities(population: dict[str, int]) -> dict[str, float]:
-    """Chance that an item in each bucket got rated, counting both steps.
-
-    An item gets in if step 1 picks it, or step 1 misses it and the top-up picks it.
-    The leftover pool is always the same size, so the top-up chance is a fixed number.
-    """
+    """Chance that an item in each bucket got rated, counting both sampling steps."""
     first = {b: min(PER_BUCKET, n) / n for b, n in population.items()}
     leftover = sum(n - min(PER_BUCKET, n) for n in population.values())
     top = TOP_UP / leftover if leftover else 0.0

@@ -1,9 +1,4 @@
-"""Load the response table that every analysis here works from.
-
-A row is one system's answer to one benchmark item. It carries the value of every
-automatic scorer, the harness score built from them, and my 1-5 rating if I gave one.
-See data/README.md for where the numbers come from.
-"""
+"""Load the response table that everything else works from. See data/README.md."""
 
 from __future__ import annotations
 
@@ -49,14 +44,7 @@ def rating_to_100(rating: NDArray[np.float64]) -> NDArray[np.float64]:
 
 @dataclass(frozen=True)
 class Responses:
-    """The table stored column by column. Missing values are NaN throughout.
-
-    `system_idx` and `item_idx` index into `systems` and `items`. I keep them as integer
-    codes because the models later need one parameter per system and per item, and
-    indexing an array with codes is much easier than matching strings.
-    `harness_ungated` is the harness score without the cap, so I can see what the cap
-    changes.
-    """
+    """The table stored column by column. Missing values are NaN."""
 
     systems: tuple[str, ...]
     items: tuple[str, ...]

@@ -1,3 +1,5 @@
+"""Checks the PPI estimators on fake data where I know the truth, then on the real table."""
+
 import numpy as np
 import pytest
 
@@ -48,10 +50,11 @@ def test_lambda_zero_is_classical_and_one_is_ppi():
         s = _draw(rng, strata, y, f, 8, finite)
         c = ppi.classical(s)
         assert ppi.ppi(s, 0.0) == c
-        # classical by hand: stratified mean of y
+        # Classical by hand: the stratified mean of y.
         by_hand = sum(w * s.y[s.stratum_lab == h].mean() for h, w in s.weights.items())
         assert c.estimate == pytest.approx(by_hand)
-        # PPI by hand, superpopulation form: mean f on unlabelled + mean rectifier
+        # PPI by hand, superpopulation form: mean f on the unlabelled items plus the mean
+        # rectifier.
         if not finite:
             p = ppi.ppi(s, 1.0)
             rect = s.y - s.f_lab
@@ -84,8 +87,9 @@ def test_estimators_are_unbiased():
         est["ppi++"].append(ppi.ppi_plus_plus(s).estimate)
         est["naive"].append(ppi.naive(s).estimate)
     for name in ("classical", "ppi", "ppi++"):
-        # PPI++ has a small O(1/n) bias from estimating lambda, so a loose tolerance
+        # PPI++ has a small O(1/n) bias from estimating lambda, so the tolerance is loose.
         assert abs(np.mean(est[name]) - truth) < 0.3, name
+    # f = 0.8 y + 15 is about 7 points too high on this population, so naive should miss.
     assert abs(np.mean(est["naive"]) - truth) > 5
 
 
@@ -104,6 +108,8 @@ def test_coverage_on_synthetic_population():
         ):
             lo, hi = e.ci()
             hits[name] += lo <= truth <= hi
+    # With 1000 repeats the Monte Carlo error on coverage is about 0.007, so I allow
+    # 0.03 either side of 0.95.
     for name, h in hits.items():
         assert 0.92 <= h / reps <= 0.98, (name, h / reps)
 
@@ -116,7 +122,7 @@ def test_census_bucket_adds_no_variance():
     e = ppi.ppi_plus_plus(s)
     assert e.se == 0.0
     assert e.estimate == pytest.approx(_true_mean(strata, y))
-    # one bucket complete, one sampled: only the sampled one contributes
+    # One bucket complete, one sampled: only the sampled one should add variance.
     s2 = _draw(rng, strata, y, f, 5, finite=True)
     full = s2.stratum_lab == "b0"
     s_mixed = ppi.Sample(
@@ -130,6 +136,7 @@ def test_census_bucket_adds_no_variance():
         weights=s2.weights,
         finite=True,
     )
+    # Weight 0.5, FPC 1 - 5/10, and 5 rated items in b1.
     yb1 = s2.y[~full]
     expected = 0.5**2 * (1 - 5 / 10) * np.var(yb1, ddof=1) / 5
     assert ppi.classical(s_mixed).se ** 2 == pytest.approx(expected)
@@ -152,7 +159,7 @@ def test_paired_difference():
     assert ppi.classical(diff).estimate == pytest.approx(
         ppi.classical(a).estimate - ppi.classical(b).estimate
     )
-    # the full-pool harness difference is exact under the finite target
+    # Under the finite target the naive difference is exact, so it must subtract cleanly.
     assert ppi.naive(diff).estimate == pytest.approx(ppi.naive(a).estimate - ppi.naive(b).estimate)
 
 
@@ -164,7 +171,7 @@ def test_cross_fit_does_not_use_own_fold():
     labelled = np.arange(n) < 120
     groups = np.arange(n) // 2
     pred = ppi.cross_fit(x, y, labelled, groups, n_folds=5, alpha=1.0)
-    # changing one labelled y must not change that row's own prediction
+    # Changing one labelled y must not change that row's own prediction.
     y2 = y.copy()
     y2[0] += 1000
     pred2 = ppi.cross_fit(x, y2, labelled, groups, n_folds=5, alpha=1.0)

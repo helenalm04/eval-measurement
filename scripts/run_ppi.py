@@ -1,10 +1,4 @@
-"""Run every PPI experiment and write results/ppi.md and figures/ppi_*.png.
-
-    python scripts/run_ppi.py
-
-All the randomness goes through seeded generators, so the output is the same each run.
-It takes about a minute.
-"""
+"""Run the PPI experiments and write results/ppi.md and the figures. Takes about a minute."""
 
 from __future__ import annotations
 
@@ -34,7 +28,7 @@ PAIRS = [
     ("gpt-oss-120b", "salamandra-2b"),
 ]
 
-# colours: first three slots of the reference palette, plus a grey for "naive"
+# Plot colours, with grey kept for the naive estimate.
 BLUE, ORANGE, AQUA, GREY = "#2a78d6", "#eb6834", "#1baf7a", "#8a8984"
 INK, MUTED = "#0b0b0b", "#52514e"
 
@@ -44,11 +38,13 @@ Method = Callable[[ppi.Sample], ppi.Estimate]
 
 
 def fmt(e: ppi.Estimate) -> str:
+    """Estimate and 95% interval, as they appear in the tables."""
     lo, hi = e.ci()
     return f"{e.estimate:.1f} [{lo:.1f}, {hi:.1f}]"
 
 
 def style() -> None:
+    """Shared look for all the figures."""
     plt.rcParams.update(
         {
             "font.size": 9,
@@ -77,20 +73,18 @@ class Setup:
         self.x = ppi.features(self.d)
         self.f_raw = self.d.harness * 100
         self.f_cf = ppi.cross_fit(self.x, self.y, self.d.rated, self.d.item_idx, FOLDS, ALPHA)
+        # Target (b) is all 165 items, so its mask is every row.
         self.everything = np.ones(self.d.n, dtype=bool)
 
     def sample(self, system: str, f: Array, target: str) -> ppi.Sample:
+        """Sample for one system. "v1" is target (a) and "v3" is target (b)."""
         if target == "v1":
             return ppi.make_sample(self.d, system, f, self.d.rated, self.d.in_v1, finite=True)
         return ppi.make_sample(self.d, system, f, self.d.rated, self.everything, finite=False)
 
 
 def within_bucket_corr(y: Array, f: Array, bucket: NDArray[np.str_]) -> float:
-    """Correlation after taking out each bucket's mean.
-
-    This is the one that matters for the stratified estimators: differences between
-    buckets are already handled by stratifying, so f only helps inside a bucket.
-    """
+    """Correlation after removing each bucket's mean."""
     yc, fc = y.copy(), f.copy()
     for b in np.unique(bucket):
         yc[bucket == b] -= y[bucket == b].mean()
@@ -99,6 +93,7 @@ def within_bucket_corr(y: Array, f: Array, bucket: NDArray[np.str_]) -> float:
 
 
 def predictor_table(s: Setup) -> list[str]:
+    """How closely each predictor follows my ratings, per system."""
     lines = [
         "## How well each predictor tracks my ratings",
         "",
@@ -125,6 +120,7 @@ def predictor_table(s: Setup) -> list[str]:
 
 
 def main_table(s: Setup, target: str) -> tuple[list[str], dict[str, dict[str, ppi.Estimate]]]:
+    """Every estimator for every rated system under one target."""
     title = {
         "v1": "## Target (a): the 67 v1 items, design-based with FPC",
         "v3": "## Target (b): items like the 165 v3 items (superpopulation)",
@@ -229,12 +225,15 @@ def fold_seed_spread(s: Setup) -> list[str]:
 
 
 def exchangeability(s: Setup, rng: np.random.Generator) -> list[str]:
+    """Do the items added in v3 get the same harness scores as the v1 items?"""
     d = s.d
     # items x systems matrix of harness scores, items in code order
     h = np.full((len(d.items), len(d.systems)), np.nan)
     h[d.item_idx, d.system_idx] = s.f_raw
     bucket_of = d.item_bucket()
     bucket = np.array([bucket_of[i] for i in d.items])
+    # Item-level flags, read off one rated system's rows since every system has
+    # the same items.
     first = d.system_mask(RATED_SYSTEMS[0])
     v1 = np.zeros(len(d.items), dtype=bool)
     v1[d.item_idx[first & d.in_v1]] = True
@@ -248,6 +247,7 @@ def exchangeability(s: Setup, rng: np.random.Generator) -> list[str]:
     empty = np.zeros(len(d.systems))
     ne = d.scores[:, d.scorers.index("non_empty")]
     np.add.at(empty, d.system_idx, ne == 0)
+    # One column per system, plus a last column with the mean over all systems.
     values = np.column_stack([h, h.mean(axis=1)])
     stat, p = ppi.stratified_permutation_test(values, new, bucket, w3, 9999, rng)
 
@@ -275,7 +275,7 @@ def exchangeability(s: Setup, rng: np.random.Generator) -> list[str]:
     lines.append("")
 
     lines += [
-        "Per bucket, using the mean harness per item over the working systems:",
+        "Per bucket, using the mean harness per item over all the systems:",
         "",
         "| bucket | v1 items | new items | new - v1 | p |",
         "|---|---|---|---|---|",
@@ -288,7 +288,9 @@ def exchangeability(s: Setup, rng: np.random.Generator) -> list[str]:
         )
     lines.append("")
 
-    # sanity check of the design: within v1, rated vs unrated should look alike
+    # Sanity check of the design: within v1, rated and unrated items should look alike.
+    # Buckets I rated completely have nothing to compare, so I drop them and rescale
+    # the weights to sum to 1.
     w1 = {k: float(((bucket == k) & v1).sum()) / v1.sum() for k in w3}
     w1 = {k: v for k, v in w1.items() if ((bucket == k) & v1 & ~rated).any()}
     tot = sum(w1.values())
@@ -298,7 +300,7 @@ def exchangeability(s: Setup, rng: np.random.Generator) -> list[str]:
     )
     lines += [
         "Design sanity check: inside v1, rated minus unrated items (mean harness over the",
-        "working systems, only buckets that have unrated items):",
+        "systems, only buckets that have unrated items):",
         f"{st[0]:+.1f}, p = {pr[0]:.3f}.",
         "",
     ]
@@ -311,6 +313,7 @@ def stratified_subsample(
     items: NDArray[np.int64],
     sizes: dict[str, int],
 ) -> set[int]:
+    """Pick sizes[b] items at random from each bucket b, without replacement."""
     chosen: set[int] = set()
     for b, k in sizes.items():
         pool = items[item_bucket == b]
@@ -319,6 +322,7 @@ def stratified_subsample(
 
 
 def rated_items(d: Responses) -> tuple[NDArray[np.int64], NDArray[np.str_]]:
+    """Codes and buckets of the 50 rated items, once each."""
     first = d.system_mask(RATED_SYSTEMS[0]) & d.rated
     return d.item_idx[first], d.bucket[first]
 
@@ -335,8 +339,10 @@ def width_vs_n(s: Setup, rng: np.random.Generator) -> tuple[list[str], dict[str,
         (sys, m): np.zeros(len(fractions)) for sys in RATED_SYSTEMS for m in ("c", "pp", "cf")
     }
     for i, frac in enumerate(fractions):
+        # At least 2 items per bucket, since a variance needs two.
         sizes = {b: max(2, round(frac * k)) for b, k in full.items()}
         ns.append(sum(sizes.values()))
+        # Keeping all 50 gives the same items every time, so once is enough.
         n_rep = 1 if frac == 1.0 else reps
         for _ in range(n_rep):
             keep = stratified_subsample(rng, item_b, items, sizes)
@@ -398,6 +404,7 @@ METHODS = ["classical", "naive", "PPI", "PPI++", "PPI++ cross-fit", "PPI++ in-sa
 def all_methods(
     build: Callable[[Array], ppi.Sample], f_raw: Array, f_cf: Array, f_in: Array
 ) -> dict[str, ppi.Estimate]:
+    """Run every method in METHODS on one sample, built once per predictor."""
     raw = build(f_raw)
     return {
         "classical": ppi.classical(raw),
@@ -410,20 +417,7 @@ def all_methods(
 
 
 def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
-    """Semi-synthetic coverage check, where the 50 rated items stand in for the truth.
-
-    Two kinds of setting:
-
-    - finite: the 50 items are the population. Take a stratified subsample without
-      replacement, hide the other ratings, and build intervals for the mean over the 50
-      with the FPC (like target (a)).
-    - superpopulation: each bucket's rated items are the population distribution. Draw
-      the real number of rated items (8, 10, 10, 8, 6, 8) and the real number of unrated
-      v3 items with replacement, and build intervals for the bucket-weighted mean with
-      v3 weights (like target (b), at the sample size I actually have).
-
-    The cross-fit and in-sample predictors are refitted on each draw's labels only.
-    """
+    """Check interval coverage, using my 50 rated items as the truth."""
     r = s.d.subset(s.d.rated)
     y = rating_to_100(r.human)
     x = ppi.features(r)
@@ -437,6 +431,8 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
     first = s.d.system_mask(RATED_SYSTEMS[0])
     v3_count = {b: int((first & (s.d.bucket == b)).sum()) for b in buckets}
     w3 = {b: v3_count[b] / int(first.sum()) for b in buckets}
+    # row_of[j, item] is the row in r holding system j's answer to that item, so a
+    # drawn item can be looked up for all six systems at once.
     row_of = np.full((len(RATED_SYSTEMS), len(s.d.items)), -1)
     for j, sys in enumerate(RATED_SYSTEMS):
         in_sys = r.system_mask(sys)
@@ -455,7 +451,8 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
         f_in = ppi.fit_ridge(x[lab], y[lab], ALPHA).predict(x)
         out = []
         for sys in RATED_SYSTEMS:
-
+            # The default argument pins the current system. Without it every build
+            # would see the last one in the loop.
             def build(f: Array, sys: str = sys) -> ppi.Sample:
                 return ppi.make_sample(r, sys, f, lab, every, finite=True)
 
@@ -469,6 +466,8 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
             lab_items.append(rng.choice(pool, full[b], replace=True))
             unl_items.append(rng.choice(pool, v3_count[b] - full[b], replace=True))
         li, ui = np.concatenate(lab_items), np.concatenate(unl_items)
+        # Rows are stacked system by system, k per system, with the n labelled ones
+        # first in each block.
         n, k = len(li), len(li) + len(ui)
         both = np.concatenate([li, ui])
         rows = np.concatenate([row_of[j, both] for j in range(len(RATED_SYSTEMS))])
@@ -482,6 +481,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
         for j in range(len(RATED_SYSTEMS)):
             sl = slice(j * k, (j + 1) * k)
 
+            # Same trick as above: the default pins this system's slice.
             def build(f: Array, sl: slice = sl) -> ppi.Sample:
                 ff, st = f[sl], strat[sl]
                 return ppi.Sample(
@@ -565,6 +565,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
 
 
 def paired_table(s: Setup) -> list[str]:
+    """Differences between the pairs in PAIRS, under both targets."""
     lines = [
         "## Paired comparisons (first minus second, same items)",
         "",
@@ -587,6 +588,7 @@ def paired_table(s: Setup) -> list[str]:
 
 
 def forest(est: dict[str, dict[str, dict[str, ppi.Estimate]]]) -> None:
+    """Plot each system's estimates and intervals, one panel per target."""
     style()
     fig, axes = plt.subplots(1, 2, figsize=(9, 4.2), sharey=True)
     series = (
@@ -653,7 +655,7 @@ def main() -> None:
     lines += [
         "## What this can't tell you",
         "",
-        "Nothing here says anything about the 15 systems I didn't rate. PPI needs human",
+        "Nothing here says anything about the 13 systems I didn't rate. PPI needs human",
         "ratings of the system being estimated to correct f; without them all that is left",
         "is the naive harness mean and its bias is unknown. That needs a model across",
         "systems.",
