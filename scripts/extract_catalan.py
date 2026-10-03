@@ -8,8 +8,9 @@ made rather than for anyone else to run. It reads the harness's JSON results and
 - items.jsonl: the benchmark questions
 - responses.jsonl: what each model actually wrote, plus my notes where I wrote some
 
-I recompute the harness score here instead of trusting a stored number, and check it
-against the figures I reported at the time. If they disagree the script stops.
+I recompute the harness score here instead of trusting a stored number, so the CSV
+only depends on the raw scorer values and the weights below. Then I check it against
+the figures I reported at the time. If they disagree the script stops.
 """
 
 from __future__ import annotations
@@ -26,7 +27,8 @@ from pathlib import Path
 RESULT_DIRS = ("results-v3", "results-v3-05b")
 EVAL_VERSION = "catalan_eval_v3@61c6d58fe327"
 
-# The judge columns are offline stubs that always abstain, so they carry nothing.
+# I leave out the LLM judge columns. The judge was never switched on, so they always
+# abstain and carry nothing.
 SCORERS = (
     "language",
     "lexical_purity",
@@ -41,7 +43,8 @@ SCORERS = (
     "non_empty",
 )
 
-# Scorer weights and the gate, copied from the harness.
+# Scorer weights and the gate, copied from the harness. A scorer missing from this
+# table gets weight 1.
 WEIGHTS = {s: 2.0 for s in SCORERS} | {
     "language": 3.0,
     "non_empty": 0.5,
@@ -63,8 +66,13 @@ README_CHECK = {
 
 
 def harness(scores: list[dict[str, object]], *, gated: bool = True) -> float:
-    """Weighted mean of the scorers that judged, capped by the worst one if it is under 0.5."""
+    """Weighted mean of the scorers that judged, capped by the worst one if it is under 0.5.
+
+    With gated=False there is no cap, which gives the harness_ungated column.
+    """
     judged = [s for s in scores if not s["abstained"]]
+    # If every scorer abstained there is nothing to average, so the answer gets a
+    # neutral 0.5. No scorers at all counts as 0.
     if not judged:
         return 0.5 if scores else 0.0
     total = sum(WEIGHTS.get(str(s["scorer"]), 1.0) for s in judged)
@@ -85,6 +93,7 @@ def write_text_files(src: Path, rows: list[dict[str, object]], out_dir: Path) ->
         for it in items:
             f.write(json.dumps({k: it[k] for k in keep}, ensure_ascii=False) + "\n")
 
+    # My error notes, keyed by system and then by item.
     notes = json.loads((src / "results" / "human_error_notes.json").read_text())
     wanted = {(str(r["system"]), str(r["item"])) for r in rows}
     with (out_dir / "responses.jsonl").open("w") as f:
@@ -104,6 +113,7 @@ def write_text_files(src: Path, rows: list[dict[str, object]], out_dir: Path) ->
 
 
 def main(src: Path, out: Path) -> int:
+    """Build the score table from the harness repo at src, check it, and write it to out."""
     ratings: dict[str, dict[str, float]] = json.loads(
         (src / "results" / "human_ratings.json").read_text()
     )
@@ -132,6 +142,7 @@ def main(src: Path, out: Path) -> int:
                     "harness": round(harness(r["scores"]), 6),
                     "harness_ungated": round(harness(r["scores"], gated=False), 6),
                 }
+                # An empty cell means the scorer abstained or doesn't apply to this item.
                 for s in SCORERS:
                     sc = by.get(s)
                     row[s] = "" if sc is None or sc["abstained"] else round(sc["value"], 6)
@@ -141,15 +152,15 @@ def main(src: Path, out: Path) -> int:
     if len(rows) != 165 * len(systems):
         raise SystemExit(f"expected 165 items per system, got {len(rows)} rows")
 
+    # I reported the means to one decimal place, so I round before comparing.
     for system, expected in README_CHECK.items():
         rated = [r for r in rows if r["system"] == system and r["human"] != ""]
         got = 100 * sum(float(r["harness"]) for r in rated) / len(rated)  # type: ignore[arg-type]
         if len(rated) != 50 or not math.isclose(round(got, 1), expected):
             raise SystemExit(f"{system}: {len(rated)} rated, harness {got:.2f} != {expected}")
 
-    write_text_files(src, rows, out.parent)
-
     out.parent.mkdir(parents=True, exist_ok=True)
+    write_text_files(src, rows, out.parent)
     with out.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
@@ -166,6 +177,7 @@ def main(src: Path, out: Path) -> int:
     return 0
 
 
+# Run it from the repo root, with the harness repo checked out next to this one.
 if __name__ == "__main__":
     source = Path(sys.argv[1] if len(sys.argv) > 1 else "../catalan-posttraining")
     raise SystemExit(main(source, Path("data/catalan.csv")))

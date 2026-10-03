@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 from numpy.typing import NDArray
 
+# parents[2] is the repo root, so this works wherever the code is run from.
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / "data" / "catalan.csv"
 
 SCORERS = (
@@ -48,10 +49,13 @@ def rating_to_100(rating: NDArray[np.float64]) -> NDArray[np.float64]:
 
 @dataclass(frozen=True)
 class Responses:
-    """Columnar view of the table. Missing values are NaN throughout.
+    """The table stored column by column. Missing values are NaN throughout.
 
-    `system_idx` and `item_idx` index into `systems` and `items`, so a model can use
-    them directly as integer codes.
+    `system_idx` and `item_idx` index into `systems` and `items`. I keep them as integer
+    codes because the models later need one parameter per system and per item, and
+    indexing an array with codes is much easier than matching strings.
+    `harness_ungated` is the harness score without the cap, so I can see what the cap
+    changes.
     """
 
     systems: tuple[str, ...]
@@ -68,18 +72,22 @@ class Responses:
 
     @property
     def n(self) -> int:
+        """Number of rows."""
         return len(self.system_idx)
 
     @property
     def rated(self) -> NDArray[np.bool_]:
+        """Rows I gave a rating to."""
         return ~np.isnan(self.human)
 
     def system_mask(self, system: str) -> NDArray[np.bool_]:
+        """Rows belonging to one system."""
+        # mypy can't tell that == on an array gives a bool array, so I name the type here.
         mask: NDArray[np.bool_] = self.system_idx == self.systems.index(system)
         return mask
 
     def item_bucket(self) -> dict[str, str]:
-        """Each item's bucket."""
+        """Each item's bucket, keyed by item name."""
         return {self.items[i]: str(b) for i, b in zip(self.item_idx, self.bucket, strict=True)}
 
     def subset(self, mask: NDArray[np.bool_]) -> Responses:
@@ -100,15 +108,18 @@ class Responses:
 
 
 def _float(cell: str) -> float:
+    # An empty cell means the scorer abstained, or that I didn't rate this row.
     return float(cell) if cell != "" else np.nan
 
 
 def load(path: str | Path = DEFAULT_PATH) -> Responses:
+    """Read the CSV into a Responses."""
     with Path(path).open(newline="") as f:
         rows = list(csv.DictReader(f))
     if not rows:
         raise ValueError(f"{path} is empty")
 
+    # Sorting means a system or item gets the same code every time I load the file.
     systems = tuple(sorted({r["system"] for r in rows}))
     items = tuple(sorted({r["item"] for r in rows}))
     s_code = {s: k for k, s in enumerate(systems)}

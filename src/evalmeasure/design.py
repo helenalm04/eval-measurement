@@ -25,12 +25,15 @@ from dataclasses import dataclass
 
 from evalmeasure.data import RATED_SYSTEMS, Responses
 
+# The two numbers from the sampling code: step 1 and step 2 above.
 PER_BUCKET = 8
 TOP_UP = 4
 
 
 @dataclass(frozen=True)
 class Stratum:
+    """One bucket of v1: how many items it has and how many I rated."""
+
     bucket: str
     population: int  # N_h, items in this bucket in v1
     sampled: int  # n_h, items I rated
@@ -43,6 +46,8 @@ class Stratum:
 
 def strata(data: Responses) -> list[Stratum]:
     """N_h and n_h for each bucket, counted from the table."""
+    # Every item appears once per system, so I count over one system's rows. It has
+    # to be one I rated, otherwise n_h would come out as zero.
     one_system = data.system_mask(RATED_SYSTEMS[0])
     out = []
     for b in sorted(set(data.bucket[one_system].tolist())):
