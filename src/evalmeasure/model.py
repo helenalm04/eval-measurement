@@ -366,7 +366,7 @@ class Sampler:
         has = self.has_ratings
         prec = prec + np.where(has, s.rho**2 / s.tau2_zeta, 0.0)
         num = num + np.where(has, s.rho * (s.zeta - s.mu_zeta) / s.tau2_zeta, 0.0)
-        return prec, num
+        return prec.astype(np.float64), num.astype(np.float64)
 
     def sigma_log_target(
         self, h: float, precision: NDArray[np.float64], total: NDArray[np.float64]
@@ -411,7 +411,7 @@ class Sampler:
         prec, num = self.theta_conditional(precision, total)
         s.theta = num / prec + rng.standard_normal(self.n_sys) / np.sqrt(prec)
 
-        prec = 1.0 / s.tau2_beta + np.bincount(item, w, minlength=self.n_items)
+        prec = 1.0 / s.tau2_beta + np.bincount(item, w, minlength=self.n_items).astype(np.float64)
         num = s.m[d.item_bucket] / s.tau2_beta + np.bincount(
             item, wq - w * s.theta[sys], minlength=self.n_items
         )
@@ -537,7 +537,7 @@ class Sampler:
         s.a = cond_mean + rng.standard_normal(kk) * np.sqrt(cond_var)
 
         resid = x - s.a[k] - s.lam[k] * q
-        ssr = np.bincount(k, resid**2, minlength=kk)
+        ssr = np.bincount(k, resid**2, minlength=kk).astype(np.float64)
         new = (p.psi[1] + ssr / 2) / rng.gamma(p.psi[0] + n / 2)
         # a probit scorer has its scale fixed at 1, otherwise it isn't identified
         s.psi2 = np.where(d.binary, 1.0, new)
@@ -582,7 +582,7 @@ class Sampler:
                 log_ndtr((mu - d.upper[k]) / sd),
             ),
         )
-        out: NDArray[np.float64] = np.bincount(k, per, minlength=self.n_scorers)
+        out: NDArray[np.float64] = np.bincount(k, per, minlength=self.n_scorers).astype(np.float64)
         return out
 
     def scorer_log_target(
