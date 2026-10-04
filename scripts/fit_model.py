@@ -190,12 +190,17 @@ def trace_figure(post: Posterior, d: Responses) -> None:
     plt.close(fig)
 
 
-HARNESS_BINS = [(0.0, 0.0), (1e-9, 0.5), (0.5, 0.8), (0.8, 0.9), (0.9, 0.999999), (1.0, 1.0)]
+# Inner edges of the harness bins; exactly 0 and exactly 1 get bins of their own.
+HARNESS_EDGES = (0.5, 0.8, 0.9)
 BIN_NAMES = ["0", "(0, 50)", "[50, 80)", "[80, 90)", "[90, 100)", "100"]
 
 
 def harness_bins(h: Array) -> list[NDArray[np.bool_]]:
-    return [(h >= lo) & (h <= hi) for lo, hi in HARNESS_BINS]
+    # Each response lands in exactly one bin, so the counts add up to the total.
+    inside = (h > 0) & (h < 1)
+    cuts = (0.0, *HARNESS_EDGES, 1.0)
+    middle = [inside & (h >= lo) & (h < hi) for lo, hi in zip(cuts[:-1], cuts[1:], strict=True)]
+    return [h == 0, *middle, h == 1]
 
 
 def calibration(posts: dict[Content, Posterior], d: Responses) -> list[str]:

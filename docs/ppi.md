@@ -1,7 +1,7 @@
 # Prediction-powered inference for system means
 
 My harness gives every answer a score for free. My ratings cost time, and I only have
-300 of them (50 items × 6 systems). The harness is also biased: on the weaker systems
+350 of them (50 items × 7 systems). The harness is also biased: on the weaker systems
 it is about 30 points more generous than I am. So the question here is:
 
 > Given 50 ratings per system and a cheap, biased score on every item, what is the
@@ -105,8 +105,8 @@ $$\operatorname{Var}(\hat\theta_{\text{PPI}}) = \frac{\sigma_f^2}{m} + \frac{\si
 
 Compare with $\sigma_Y^2/n$ for classical. PPI wins when the rectifier $Y - f$ varies
 less than $Y$ does, and $m$ is big. It is not automatically better. With my raw harness
-it is worse for every system, because the harness is on a different scale from my
-ratings: on base05-zeroshot $\operatorname{sd}(Y) = 17.7$ but
+it is worse for every system but one (gpt-oss-20b), because the harness is on a different
+scale from my ratings: on base05-zeroshot $\operatorname{sd}(Y) = 17.7$ but
 $\operatorname{sd}(Y - f) = 29.9$. The bias of the harness doesn't matter (the rectifier
 removes it) but its extra spread does.
 
@@ -202,7 +202,7 @@ features to $Y$:
   abstained", so an abstention gets its own level instead of looking like a score of 0,
 - bucket indicators.
 
-That's 29 columns for 300 ratings, so I standardise them and use a fixed ridge penalty
+That's 29 columns for 350 ratings, so I standardise them and use a fixed ridge penalty
 ($\alpha = 10$) to keep the coefficients stable. Predictions are clipped to [0, 100].
 I fixed $\alpha$ before looking at the PPI results; tuning it on the same labels would
 reuse them. A quick look at $\alpha$ from 1 to 30 gave nearly the same out-of-fold
@@ -211,15 +211,16 @@ level but can't separate answers with the same harness score, which is what the
 mid-strength systems need. The individual scorers can (for example, `contains_answer`
 in factual QA).
 
-The model is fitted on all six rated systems pooled. A model per system would only have
+The model is fitted on all seven rated systems pooled. A model per system would only have
 50 points. Pooling assumes the scorer-to-rating link is roughly the same across systems,
 and when it isn't, PPI stays valid; it just gains less. You can see this for
 gpt-oss-120b: the pooled $f$ mostly learned from weaker systems and predicts it about
-30 points too low, which the rectifier fixes, but it tracks its ratings less well than
-the raw harness does.
+30 points too low (57.6 against my 86.5), which the rectifier fixes, but it tracks its
+ratings less well than the raw harness does. It is the same for gpt-oss-20b, about 17
+points too low.
 
 **Why cross-fitting.** Section 4 needed $f$ to be fixed independently of the labels. If
-I fit $f$ on my 300 ratings and then rectify with the same ratings, $f$ has partly
+I fit $f$ on my 350 ratings and then rectify with the same ratings, $f$ has partly
 memorised them. The residuals $Y_i - f(X_i)$ on the training items are smaller than they
 would be on new items, so the rectifier is biased toward zero and its variance is
 underestimated. The intervals end up too narrow.
@@ -231,7 +232,7 @@ $$\hat\theta = \lambda\,\frac1m\sum_{j\,\text{unrated}} \bar f(X_j) + \frac1n\su
 
 Every rectifier term now uses a model that never saw that rating. I use $K = 10$.
 
-**Folds by item, not by row.** The same item was rated for all six systems, and the
+**Folds by item, not by row.** The same item was rated for all seven systems, and the
 item is what was sampled. If one system's rating of an item were in the training set
 while another system's rating of the same item were being rectified, the model would
 know something about that item (e.g. that I was harsh on it). So all ratings of an item
@@ -268,7 +269,7 @@ Results:
 
 - For all 19 systems the overall difference is small: none has p < 0.05 (the
   differences range from about −6.5 to +6.7 points), and for the mean over the 19
-  systems it is −1.5 points, p = 0.56. For the six rated systems, between −3.6 and +2.7.
+  systems it is −1.5 points, p = 0.56. For the seven rated systems, between −3.6 and +2.7.
 - Per bucket it is less clean. New items score lower in language_fidelity (−14.2,
   p = 0.018) and translation (−8.1, p = 0.057), and higher in instruction_following
   (+10.1, p = 0.051). With six buckets tested, only language_fidelity would come close to
@@ -294,19 +295,20 @@ Full tables are in `results/ppi.md`. Figures: `figures/ppi_estimates.png`,
 
 | system | classical | naive (harness) | PPI (harness) | PPI++ (harness) | PPI++ (cross-fit) |
 |---|---|---|---|---|---|
-| base05-zeroshot | 5.9 [2.5, 9.3] (6.9) | 22.3 | 5.9 (17.4) | 5.9 [2.9, 8.9] (6.1) | 6.3 [3.3, 9.2] (5.9) |
-| sft05-all | 9.9 [3.9, 15.9] (12.0) | 35.5 | 7.4 (21.7) | 9.2 [4.3, 14.1] (9.8) | 9.4 [4.5, 14.3] (9.8) |
-| base-fewshot | 15.9 [8.4, 23.5] (15.1) | 41.3 | 9.2 (22.8) | 13.9 [7.6, 20.2] (12.7) | 12.9 [7.1, 18.6] (11.5) |
-| sala-mixed | 32.9 [21.9, 44.0] (22.1) | 71.7 | 33.2 (23.1) | 33.1 [24.2, 42.0] (17.8) | 34.4 [26.8, 41.9] (15.1) |
-| salamandra-2b | 41.4 [30.0, 52.9] (22.9) | 71.6 | 40.5 (23.7) | 41.0 [31.5, 50.5] (19.0) | 42.4 [33.6, 51.2] (17.5) |
-| gpt-oss-120b | 87.9 [82.9, 92.8] (9.9) | 90.4 | 86.6 (14.7) | 87.5 [83.1, 91.9] (8.7) | 88.3 [83.6, 93.1] (9.5) |
+| base05-zeroshot | 5.9 [2.5, 9.3] (6.9) | 22.3 | 5.9 (17.4) | 5.9 [2.9, 8.9] (6.1) | 6.2 [3.3, 9.2] (5.8) |
+| sft05-all | 9.9 [3.9, 15.9] (12.0) | 35.5 | 7.4 (21.7) | 9.2 [4.3, 14.1] (9.8) | 9.4 [4.5, 14.4] (9.9) |
+| base-fewshot | 15.9 [8.4, 23.5] (15.1) | 41.3 | 9.2 (22.8) | 13.9 [7.6, 20.2] (12.7) | 12.8 [7.1, 18.6] (11.5) |
+| sala-mixed | 32.9 [21.9, 44.0] (22.1) | 71.7 | 33.2 (23.1) | 33.1 [24.2, 42.0] (17.8) | 33.8 [26.3, 41.4] (15.1) |
+| salamandra-2b | 41.4 [30.0, 52.9] (22.9) | 71.6 | 40.5 (23.7) | 41.0 [31.5, 50.5] (19.0) | 41.9 [33.1, 50.8] (17.7) |
+| gpt-oss-20b | 68.7 [58.3, 79.1] (20.8) | 80.6 | 69.3 (19.1) | 69.0 [61.0, 77.0] (16.0) | 69.7 [62.1, 77.3] (15.2) |
+| gpt-oss-120b | 87.9 [82.9, 92.8] (9.9) | 90.4 | 86.6 (14.7) | 87.5 [83.1, 91.9] (8.7) | 88.5 [83.9, 93.1] (9.2) |
 
-The naive harness is 16 to 39 points too high on the five weaker systems, and its
-intervals don't come near the others. Every other method agrees on the point estimates
-to within a few points.
+The naive harness is 16 to 39 points too high on the five weaker systems, 12 points too
+high on gpt-oss-20b and 2.5 on gpt-oss-120b. Its intervals don't come near the others.
+Every other method agrees on the point estimates to within a few points.
 
 Under target (a) the intervals are much narrower because of the FPC. For example,
-sala-mixed goes from 31.9 [26.3, 37.5] (classical) to 33.5 [30.3, 36.7] (cross-fit
+sala-mixed goes from 31.9 [26.3, 37.5] (classical) to 33.3 [30.1, 36.5] (cross-fit
 PPI++), and gpt-oss-120b is 87.5 [85.6, 89.4] classical.
 
 ### What the harness is worth in ratings
@@ -318,12 +320,13 @@ breaks the $1/n$ scaling):
 
 | system | PPI (harness) | PPI++ (harness) | PPI++ (cross-fit) |
 |---|---|---|---|
-| base05-zeroshot | −42 | +14 | +18 |
+| base05-zeroshot | −42 | +14 | +19 |
 | sft05-all | −35 | +25 | +24 |
 | base-fewshot | −28 | +21 | +36 |
 | sala-mixed | −4 | +27 | +57 |
-| salamandra-2b | −3 | +22 | +35 |
-| gpt-oss-120b | −27 | +15 | +4 |
+| salamandra-2b | −3 | +22 | +34 |
+| gpt-oss-20b | +9 | +35 | +43 |
+| gpt-oss-120b | −27 | +15 | +8 |
 
 These are themselves estimates from 50 items, so I'd only trust the rough size.
 
@@ -332,36 +335,42 @@ correlation between $Y$ and $f$ inside the buckets that carry the variance:
 $V_{\text{PPI++}}/V_{\text{cl}} \approx 1 - \rho^2\, m/(n+m)$ with $m/(n+m) = 0.7$ here.
 For example $\rho = 0.5$ gives about 11 extra ratings and $\rho = 0.7$ about 26.
 
-- Plain PPI with the raw harness is worse than ignoring the harness for every system,
-  most of all for the weakest ones. On base05-zeroshot I gave a 1 to 40 of the 50
-  answers, so $\operatorname{sd}(Y)$ is only 17.7, but the harness still spreads those
-  answers over a wide range, so $\operatorname{sd}(Y - f) = 29.9$. PPI++ handles this by
-  shrinking $\lambda$ to 0.16.
+- Plain PPI with the raw harness is worse than ignoring the harness for every system
+  except gpt-oss-20b, and worst for the weakest ones. On base05-zeroshot I gave a 1 to
+  40 of the 50 answers, so $\operatorname{sd}(Y)$ is only 17.7, but the harness still
+  spreads those answers over a wide range, so $\operatorname{sd}(Y - f) = 29.9$. PPI++
+  handles this by shrinking $\lambda$ to 0.16.
 - The middle systems gain the most once $f$ is calibrated. Their ratings use the whole
   scale, so there is real variance to explain, and it sits where the scorers can see
   it. Half of sala-mixed's classical variance is in factual_qa, where the cross-fit $f$
   correlates 0.99 with my ratings (the answer either contains the fact or not). Hence
   +57.
+- gpt-oss-20b is the one system where even plain PPI helps (+9). My ratings of it are
+  spread out ($\operatorname{sd}(Y) = 34.0$) and the raw harness follows them a bit, so
+  $\operatorname{sd}(Y - f) = 33.1$ is slightly smaller. 41% of its variance is in
+  factual_qa (correlation 0.99 again) and 32% in instruction_following (0.66), so the
+  cross-fit $f$ is worth +43.
 - The strongest system gains least. gpt-oss-120b's ratings are mostly 4s and 5s, and the
   few failures are things the scorers don't catch. The pooled calibration also tracks
-  it worse than the raw harness (within-bucket correlation 0.29 vs 0.49). 54% of its
-  variance is in summarisation, where the cross-fit $f$ does correlate 0.82, but the
-  shared $\lambda$ (0.22) is pulled down by the buckets where $f$ is noise. That is the
+  it worse than the raw harness (within-bucket correlation 0.40 vs 0.49). 54% of its
+  variance is in summarisation, where the cross-fit $f$ does correlate 0.89, but the
+  shared $\lambda$ (0.28) is pulled down by the buckets where $f$ is noise. That is the
   case where a per-bucket $\lambda$ would help.
 
 ### Width against number of ratings
 
-Subsampling my rated items (stratified, 200 repeats, target (b)), the mean 95% width:
+Subsampling my rated items (stratified, 200 repeats, target (b)), the mean 95% width,
+as classical / PPI++ harness / PPI++ cross-fit:
 
-| rated items | sala-mixed: classical / PPI++ harness / PPI++ cross-fit | gpt-oss-120b |
-|---|---|---|
-| 12 | 41.2 / 29.1 / 31.1 | 17.4 / 14.4 / 15.9 |
-| 27 | 30.6 / 22.9 / 20.0 | 13.4 / 11.0 / 12.4 |
-| 50 | 22.1 / 17.8 / 15.1 | 9.9 / 8.7 / 9.5 |
+| rated items | sala-mixed | gpt-oss-20b | gpt-oss-120b |
+|---|---|---|---|
+| 12 | 41.2 / 29.1 / 30.0 | 40.6 / 27.1 / 28.9 | 17.4 / 14.4 / 15.7 |
+| 27 | 30.6 / 22.9 / 19.6 | 28.5 / 19.9 / 19.4 | 13.4 / 11.0 / 12.2 |
+| 50 | 22.1 / 17.8 / 15.2 | 20.8 / 16.0 / 15.2 | 9.9 / 8.7 / 9.3 |
 
-For sala-mixed, cross-fit PPI++ with 27 ratings is about as wide as classical with 50.
-With very few ratings (12), the calibrated $f$ is fitted on too little and the raw
-harness does better.
+For sala-mixed and gpt-oss-20b, cross-fit PPI++ with 27 ratings is already narrower than
+classical with 50. With very few ratings (12), the calibrated $f$ is fitted on too
+little and the raw harness does a bit better.
 
 ### Coverage
 
@@ -374,20 +383,21 @@ Two versions:
   bucket's rated items, the same counts as target (b).
 
 Each with 2,000 draws; the calibrated $f$ is refitted on each draw's labels. Average
-coverage over the six systems at nominal 95%:
+coverage over the seven systems at nominal 95%:
 
 | method | finite, 25 rated | finite, 12 rated | superpopulation, 50 rated |
 |---|---|---|---|
-| classical | 0.92 | 0.84 | 0.93 |
-| naive | 0.00 | 0.00 | 0.11 |
-| PPI | 0.93 | 0.87 | 0.94 |
-| PPI++ (harness) | 0.89 | 0.72 | 0.92 |
-| PPI++ (cross-fit) | 0.91 | 0.76 | 0.91 |
-| PPI++ (in-sample fit) | 0.89 | 0.71 | 0.92 |
+| classical | 0.92 | 0.85 | 0.93 |
+| naive | 0.00 | 0.00 | 0.09 |
+| PPI | 0.93 | 0.86 | 0.94 |
+| PPI++ (harness) | 0.89 | 0.71 | 0.92 |
+| PPI++ (cross-fit) | 0.91 | 0.76 | 0.92 |
+| PPI++ (in-sample fit) | 0.89 | 0.72 | 0.92 |
 
 What I take from this:
 
-- The naive harness interval essentially never covers. That is the 30-point bias.
+- The naive harness interval essentially never covers. That is the 30-point bias. The
+  one exception is gpt-oss-120b (0.63), where the bias is small.
 - At my real sample size (superpopulation column) everything except naive is close to
   95%, but a bit under: 0.90 to 0.95 per system.
 - With few items per bucket all the normal intervals undercover, PPI++ most. The
@@ -397,7 +407,7 @@ What I take from this:
   estimated variance of zero. Choosing $\lambda$ from the same noisy estimates makes
   PPI++ a bit more optimistic again.
 - Cross-fitting vs fitting in-sample makes only a small difference here (0.91 vs 0.89 at
-  25 items, about the same at 50). A ridge with 29 coefficients on 150 to 300 ratings
+  25 items, about the same at 50). A ridge with 29 coefficients on 175 to 350 ratings
   doesn't overfit much. It would matter much more for a flexible model, and
   cross-fitting costs almost nothing, so I keep it.
 
@@ -408,18 +418,18 @@ $t$ quantile with about $n - H$ degrees of freedom instead of 1.96.
 
 | pair | target | classical | naive (harness) | PPI++ (cross-fit) |
 |---|---|---|---|---|
-| sft05-all − base05-zeroshot | (a) | 3.7 [0.7, 6.7] | 12.8 | 2.3 [−0.0, 4.5] |
-| | (b) | 4.0 [−2.0, 9.9] | 13.2 [7.2, 19.2] | 2.7 [−2.4, 7.8] |
-| salamandra-2b − sala-mixed | (a) | 8.4 [3.7, 13.1] | −0.3 | 7.4 [3.3, 11.5] |
-| | (b) | 8.5 [−0.7, 17.6] | −0.1 [−5.6, 5.4] | 8.2 [0.0, 16.4] |
-| gpt-oss-120b − salamandra-2b | (a) | 47.2 [41.1, 53.3] | 18.6 | 49.3 [44.3, 54.3] |
-| | (b) | 46.4 [33.9, 59.0] | 18.8 [12.3, 25.4] | 47.2 [36.5, 57.8] |
+| sft05-all − base05-zeroshot | (a) | 3.7 [0.7, 6.7] | 12.8 | 2.5 [0.2, 4.7] |
+| | (b) | 4.0 [−2.0, 9.9] | 13.2 [7.2, 19.2] | 2.8 [−2.2, 7.9] |
+| salamandra-2b − sala-mixed | (a) | 8.4 [3.7, 13.1] | −0.3 | 7.5 [3.3, 11.6] |
+| | (b) | 8.5 [−0.7, 17.6] | −0.1 [−5.6, 5.4] | 8.3 [0.0, 16.5] |
+| gpt-oss-120b − salamandra-2b | (a) | 47.2 [41.1, 53.3] | 18.6 | 49.4 [44.4, 54.4] |
+| | (b) | 46.4 [33.9, 59.0] | 18.8 [12.3, 25.4] | 47.5 [37.1, 58.0] |
 
 - **The fine-tune.** The harness says sft05-all beats its base by 13 points. My ratings
   say 2 to 4 points. Whether that small gain is "real" depends on the target: on the
-  67 v1 items the classical interval excludes 0, but for items in general it doesn't,
-  and the cross-fit PPI++ interval touches 0 under both. The harness overstates the gain
-  by about a factor of four either way.
+  67 v1 items the classical and cross-fit PPI++ intervals just exclude 0, but for items
+  in general neither does. The harness overstates the gain by about a factor of four
+  either way.
 - **Fine-tuning salamandra.** The harness sees no difference between salamandra-2b and
   my fine-tune of it (−0.3), but I rate the fine-tune about 8 points lower. That is
   clear on the v1 items and borderline beyond them.
@@ -428,7 +438,7 @@ $t$ quantile with about $n - H$ degrees of freedom instead of 1.96.
 
 ## 10. What PPI can't do
 
-- **It says nothing about the 13 systems I didn't rate.** The rectifier is learned from
+- **It says nothing about the 12 systems I didn't rate.** The rectifier is learned from
   the system's own ratings. Without them all that's left is the naive harness mean,
   and the gpt-oss-120b vs sala-mixed contrast shows its bias ranges from 3 to 40 points
   depending on the system. Getting at unrated systems needs a model of how the bias
@@ -436,6 +446,14 @@ $t$ quantile with about $n - H$ degrees of freedom instead of 1.96.
 - Target (b) rests on the exchangeability assumption, half of which can't be checked.
 - The intervals are normal approximations with 6 to 10 items per bucket, and they run a
   bit short (section 9).
+
+The first point is why PPI matters more now than when I started. I built that model
+(`docs/model.md`), and it shows the harness's error is specific to each system and
+doesn't carry over to a new one. salamandra-2b and gpt-oss-20b get almost the same
+harness score on my items (74.9 and 79.4), but I rated them 39.5 and 69.5. So for any
+system I care about, I need to rate some of its answers. PPI++ tells me how few: with
+the cross-fit predictor the harness is worth 8 to 57 extra ratings per system, and for
+sala-mixed 27 ratings already give a narrower interval than 50 ratings on their own.
 
 ## References
 

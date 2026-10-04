@@ -218,7 +218,7 @@ Coverage (mean width in brackets).
 
 ## What this can't tell you
 
-Nothing here says anything about the 13 systems I didn't rate. PPI needs human
+Nothing here says anything about the 12 systems I didn't rate. PPI needs human
 ratings of the system being estimated to correct f; without them all that is left
 is the naive harness mean and its bias is unknown. That needs a model across
 systems.

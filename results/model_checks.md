@@ -14,42 +14,42 @@ z is (posterior mean - truth) / posterior sd.
 
 | parameters | values | inside 50% | inside 90% | mean z | mean abs. z | max R-hat |
 |---|---|---|---|---|---|---|
-| theta (systems) | 57 | 57 (100%) | 57 (100%) | +0.13 | 0.24 | 1.004 |
-| beta (items) | 495 | 410 (83%) | 492 (99%) | -0.12 | 0.39 | 1.007 |
-| cutpoints gamma_2..4 | 9 | 5 (56%) | 7 (78%) | +0.54 | 0.77 | 1.021 |
-| a (scorer intercepts) | 33 | 27 (82%) | 32 (97%) | +0.16 | 0.37 | 1.003 |
-| lambda (scorer slopes) | 33 | 3 (9%) | 13 (39%) | -1.82 | 2.09 | 1.050 |
-| psi (Tobit scorers) | 18 | 7 (39%) | 15 (83%) | -0.13 | 1.16 | 1.024 |
-| sigma | 3 | 0 (0%) | 0 (0%) | +2.13 | 2.13 | 1.031 |
-| lambda x sigma (no overall scale) | 33 | 16 (48%) | 32 (97%) | +0.09 | 0.62 | 1.050 |
-| zeta (rated systems) | 18 | 16 (89%) | 18 (100%) | -0.24 | 0.39 | 1.003 |
-| system scores (0-100) | 57 | 44 (77%) | 51 (89%) | -0.14 | 0.45 | 1.007 |
+| theta (systems) | 57 | 55 (96%) | 57 (100%) | +0.05 | 0.25 | 1.003 |
+| beta (items) | 495 | 418 (84%) | 494 (100%) | -0.11 | 0.37 | 1.004 |
+| cutpoints gamma_2..4 | 9 | 1 (11%) | 7 (78%) | +1.11 | 1.26 | 1.010 |
+| a (scorer intercepts) | 33 | 30 (91%) | 33 (100%) | +0.10 | 0.37 | 1.001 |
+| lambda (scorer slopes) | 33 | 3 (9%) | 11 (33%) | -2.15 | 2.45 | 1.023 |
+| psi (Tobit scorers) | 18 | 10 (56%) | 18 (100%) | -0.19 | 0.59 | 1.016 |
+| sigma | 3 | 0 (0%) | 0 (0%) | +2.68 | 2.68 | 1.022 |
+| lambda x sigma (no overall scale) | 33 | 16 (48%) | 30 (91%) | +0.29 | 0.75 | 1.023 |
+| zeta (rated systems) | 21 | 19 (90%) | 21 (100%) | -0.10 | 0.39 | 1.002 |
+| system scores (0-100) | 57 | 38 (67%) | 52 (91%) | -0.21 | 0.58 | 1.008 |
 
 System scores in the first data set (true, then posterior mean and 90% interval):
 
 | system | rated | true | model |
 |---|---|---|---|
-| base-fewshot | yes | 14.3 | 10.8 [7.1, 15.0] |
-| base-zeroshot |  | 13.5 | 16.6 [3.7, 38.7] |
-| base05-zeroshot | yes | 5.9 | 10.3 [6.5, 14.8] |
-| gpt-oss-120b | yes | 85.2 | 74.7 [67.9, 80.9] |
-| gpt-oss-20b |  | 59.2 | 52.2 [22.1, 82.3] |
-| qwen14b-base |  | 32.3 | 32.5 [10.9, 60.6] |
-| qwen3.8-27b |  | 60.3 | 56.8 [25.9, 85.3] |
-| qwen3b-base |  | 20.2 | 22.2 [5.6, 46.8] |
-| qwen7b-base |  | 29.5 | 30.5 [10.2, 58.1] |
-| sala-constraints |  | 42.5 | 43.8 [16.3, 72.9] |
-| sala-fewshot |  | 45.2 | 43.1 [15.5, 72.2] |
-| sala-mixed | yes | 31.8 | 31.5 [24.7, 38.5] |
-| salamandra-2b | yes | 40.2 | 47.8 [40.5, 55.2] |
-| salamandra-7b |  | 61.3 | 54.6 [23.6, 83.5] |
-| sft-600 |  | 19.1 | 20.5 [4.9, 44.6] |
-| sft05-3ep |  | 12.1 | 13.9 [2.5, 34.6] |
-| sft05-600 |  | 9.9 | 12.0 [1.9, 31.0] |
-| sft05-all | yes | 9.6 | 8.1 [4.8, 12.1] |
-| sft05-long |  | 12.3 | 13.8 [2.6, 34.7] |
+| base-fewshot | yes | 14.5 | 10.3 [6.7, 14.2] |
+| base-zeroshot |  | 13.2 | 12.4 [4.0, 25.2] |
+| base05-zeroshot | yes | 6.0 | 3.8 [1.8, 6.2] |
+| gpt-oss-120b | yes | 85.7 | 76.4 [70.5, 81.9] |
+| gpt-oss-20b | yes | 70.6 | 67.4 [60.9, 73.5] |
+| qwen14b-base |  | 34.1 | 30.9 [15.1, 50.3] |
+| qwen3.8-27b |  | 63.6 | 61.8 [40.1, 80.6] |
+| qwen3b-base |  | 20.0 | 18.8 [7.4, 33.8] |
+| qwen7b-base |  | 31.3 | 33.8 [17.3, 53.4] |
+| sala-constraints |  | 45.5 | 44.5 [25.4, 64.3] |
+| sala-fewshot |  | 47.5 | 46.0 [27.2, 65.4] |
+| sala-mixed | yes | 32.3 | 39.1 [32.6, 45.6] |
+| salamandra-2b | yes | 40.2 | 44.8 [37.9, 51.5] |
+| salamandra-7b |  | 64.8 | 59.9 [38.9, 78.6] |
+| sft-600 |  | 19.8 | 17.1 [6.7, 32.2] |
+| sft05-3ep |  | 12.0 | 9.7 [2.7, 21.1] |
+| sft05-600 |  | 9.8 | 7.1 [1.8, 16.2] |
+| sft05-all | yes | 9.6 | 11.9 [8.2, 16.1] |
+| sft05-long |  | 12.2 | 9.6 [2.8, 21.0] |
 
-Worst ESS among the system scores in the recovery fit: 1042.
+Worst ESS among the system scores in the recovery fit: 588.
 
 ## Simulation-based calibration
 
@@ -62,7 +62,7 @@ right posterior that rank is uniform on 0..100. The p-value is a chi-square
 test of uniformity over 10 bins. With 16 tests, one p under 0.05 is
 expected by chance.
 
-Mean time per fit: 2.79 s.
+Mean time per fit: 3.07 s.
 
 | quantity | chi-square p | mean rank / 100 |
 |---|---|---|

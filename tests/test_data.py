@@ -14,7 +14,7 @@ def test_table_shape():
     assert d.scores.shape == (d.n, len(d.scorers))
 
 
-def test_only_my_six_systems_are_rated():
+def test_only_my_rated_systems_have_ratings():
     d = load()
     rated = {d.systems[s] for s in np.unique(d.system_idx[d.rated])}
     assert rated == set(RATED_SYSTEMS)

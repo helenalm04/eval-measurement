@@ -15,7 +15,7 @@ quality q. 'with content': my rating also sees a per-system term zeta.
 
 ### one factor
 
-117 s for 12000 sweeps (9.8 ms a sweep, run alongside the other fits). Cutpoint Metropolis acceptance 0.28, 0.26, 0.30, 0.30.
+131 s for 12000 sweeps (10.9 ms a sweep, run alongside the other fits). Cutpoint Metropolis acceptance 0.28, 0.26, 0.30, 0.30.
 
 | parameters | how many | max R-hat | min bulk ESS | min tail ESS |
 |---|---|---|---|---|
@@ -31,7 +31,7 @@ quality q. 'with content': my rating also sees a per-system term zeta.
 
 ### with content
 
-121 s for 12000 sweeps (10.1 ms a sweep, run alongside the other fits). Cutpoint Metropolis acceptance 0.36, 0.31, 0.33, 0.27.
+132 s for 12000 sweeps (11.0 ms a sweep, run alongside the other fits). Cutpoint Metropolis acceptance 0.36, 0.31, 0.33, 0.27.
 
 | parameters | how many | max R-hat | min bulk ESS | min tail ESS |
 |---|---|---|---|---|
@@ -131,9 +131,9 @@ value for those same responses, and my actual mean rating.
 | harness | responses | model (one factor) | model (with content) | model (with content), rated only | my ratings (n) |
 |---|---|---|---|---|---|
 | 0 | 964 | 20.1 [17.1, 23.2] | 18.8 [13.2, 27.2] | 16.4 [14.3, 18.9] | 5.8 (99) |
-| (0, 50) | 451 | 19.7 [16.0, 23.5] | 17.7 [11.0, 27.5] | 10.6 [8.2, 13.4] | 6.4 (35) |
-| [50, 80) | 97 | 30.3 [26.3, 34.1] | 26.9 [19.8, 36.7] | 33.3 [26.9, 39.7] | 25.0 (12) |
-| [80, 90) | 325 | 32.2 [28.7, 35.7] | 31.8 [24.3, 40.4] | 36.3 [33.0, 40.1] | 41.4 (32) |
+| (0, 50) | 450 | 19.7 [16.0, 23.4] | 17.6 [11.0, 27.4] | 10.6 [8.2, 13.4] | 6.4 (35) |
+| [50, 80) | 88 | 31.5 [27.4, 35.4] | 28.3 [20.7, 38.1] | 33.8 [27.2, 40.1] | 18.2 (11) |
+| [80, 90) | 297 | 28.2 [24.5, 31.8] | 27.2 [19.6, 36.8] | 28.9 [25.3, 33.1] | 33.0 (28) |
 | [90, 100) | 510 | 40.7 [36.3, 44.9] | 44.8 [35.7, 54.2] | 52.4 [48.1, 56.6] | 58.5 (62) |
 | 100 | 826 | 58.4 [53.9, 62.8] | 57.6 [48.2, 65.9] | 59.2 [56.0, 62.5] | 65.9 (115) |
 

@@ -11,6 +11,7 @@ code isn't public yet, so this page explains everything you need to read the dat
 | `catalan.csv` | one row per (system, item): every scorer's value, the harness score, my rating |
 | `items.jsonl` | the 165 benchmark questions, with references and stated constraints |
 | `responses.jsonl` | what each model wrote, plus my notes on 150 of the responses I rated |
+| `ratings_gpt-oss-20b.json` | my ratings of gpt-oss-20b, done later: first and final scores, and notes |
 
 19 systems × 165 items = 3,135 rows. `scripts/extract_catalan.py` is how I built them
 from the harness's raw output. It's there to show the process; you can't run it without
@@ -60,9 +61,17 @@ out.
 
 ## My ratings
 
-I'm a native Catalan speaker. I rated 50 items for 6 systems, 300 ratings, on a 1 to 5
+I'm a native Catalan speaker. I rated 50 items for 7 systems, 350 ratings, on a 1 to 5
 scale. For 150 of them (three systems) I also wrote down what was wrong, and those notes
 are in `responses.jsonl`.
+
+My ratings of the first six systems are in the `human` column of `catalan.csv`. I rated
+gpt-oss-20b later, after committing predictions for it (`results/predictions.md`), so
+its ratings are in `ratings_gpt-oss-20b.json` and `src/evalmeasure/data.py` merges them
+in when it loads the data. I rated them with an assistant that checked facts and suggested scores;
+I changed some. The file keeps my first scores and my final ones (I changed four on a
+second look), plus a note on every answer I gave less than 5. Only the final scores
+are used.
 
 ### How the 50 items were picked
 
@@ -103,7 +112,7 @@ assumption or a model.
 | `sala-fewshot` | the same with few-shot examples | |
 | `sala-mixed`, `sala-constraints` | salamandra-2b + my LoRA fine-tunes | `sala-mixed` |
 | `salamandra-7b` | BSC-LT/salamandra-7b-instruct | |
-| `gpt-oss-20b`, `gpt-oss-120b` | OpenAI's open-weight models, through an API | `gpt-oss-120b` |
+| `gpt-oss-20b`, `gpt-oss-120b` | OpenAI's open-weight models, through an API | both |
 | `qwen3.8-27b` | a 27B Qwen model, through an API | |
 
 I also ran Qwen2.5-7B and Llama-3.1-8B through an API, but most of those calls failed

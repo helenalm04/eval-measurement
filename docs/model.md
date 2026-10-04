@@ -1,15 +1,17 @@
 # A measurement model for the harness
 
-My harness scores every answer automatically. On the six systems I rated, it is about
-right for the strong one (gpt-oss-120b) and 18 to 42 points too generous for the five
-weak ones. My explanation was that the scorers are necessary but not sufficient: a weak
-model can write fluent, correct Catalan that says nothing useful, and pass every check.
+My harness scores every answer automatically. On the seven systems I rated, it is about
+right for gpt-oss-120b (3 points high), 10 points too generous for gpt-oss-20b and 18 to
+42 points too generous for the five weak ones. My explanation was that the scorers are
+necessary but not sufficient: a weak model can write fluent, correct Catalan that says
+nothing useful, and pass every check.
 
 PPI (`docs/ppi.md`) fixes the bias for a system I rated, but it needs ratings of that
-system. 13 of my 19 systems have none. To say anything about them I need a model of how
+system. 12 of my 19 systems have none. To say anything about them I need a model of how
 the scorers and my ratings relate to some underlying quality, fitted on the systems I
 rated and carried over to the ones I didn't. This page is that model, the Gibbs sampler
-I wrote for it, and what came out.
+I wrote for it, and what came out, including a prediction I committed before rating a
+seventh system.
 
 Numbers come from `scripts/fit_model.py` ([`results/model.md`](../results/model.md)) and
 the sampler checks from `scripts/check_model.py`
@@ -47,11 +49,11 @@ scorers don't. There are two versions of the model:
 - **one factor**: $\zeta_s = 0$. The scorers and I see the same thing.
 - **with content**: $\zeta_s \sim N(\mu_\zeta + \rho\,\theta_s, \tau_\zeta^2)$. A system's
   content can go with its form (through $\rho$) but can also differ from it, by an
-  amount of size $\tau_\zeta$ that is learnt from the six systems I rated.
+  amount of size $\tau_\zeta$ that is learnt from the seven systems I rated.
 
 I started with the one-factor model, as planned. Section 7 shows why I added the content
 term: the one-factor model can't reproduce my ratings of gpt-oss-120b even when it has
-them, and in leave-one-system-out its intervals miss half the time.
+them, and in leave-one-system-out its intervals miss 5 times out of 7.
 
 ### The scorers: censored regressions
 
@@ -116,7 +118,7 @@ the data. Each needs fixing, or the sampler wanders along it.
 
 - **Scale.** Multiply $q$, $\theta$, $\beta$, $\sigma$, $\tau$ by $g$ and divide every
   $\lambda_k$ by $g$: the scorers can't tell. My ratings can, because $\mathrm{Var}(\eta)
-  = 1$ is fixed. So one unit of $q$ is one sd of my rating noise. Only 300 of 3,135
+  = 1$ is fixed. So one unit of $q$ is one sd of my rating noise. Only 350 of 3,135
   responses are rated, so this scale is pinned down, but weakly (section 6).
 - **Location.** Add $c$ to all $q$ and subtract $\lambda_k c$ from every $a_k$: the
   scorers can't tell. My ratings can, because $\gamma_1 = 0$ is fixed.
@@ -195,7 +197,7 @@ Inside values are data and stay fixed.
 ### 3.3 Cutpoints (Metropolis, Cowles 1996)
 
 Albert and Chib's Gibbs step draws $\gamma_k$ uniformly between the largest $y^*$ with
-rating $k$ and the smallest $y^*$ with rating $k + 1$. With 300 ratings that gap is
+rating $k$ and the smallest $y^*$ with rating $k + 1$. With 350 ratings that gap is
 tiny, so $\gamma_k$ moves tiny amounts per sweep and the $y^*$ follow it just as
 slowly. Cowles (1996) fixes this by updating the cutpoints with $y^*$ integrated out,
 using Metropolis–Hastings. The marginal likelihood is
@@ -288,14 +290,14 @@ For a rated system, the terms in $\zeta_s$ are its prior and its ratings:
 $$\zeta_s \sim N\!\left(\frac{(\mu_\zeta + \rho\theta_s)/\tau_\zeta^2 + \sum_{r \in s} (y^*_r - q_r)}{1/\tau_\zeta^2 + n_s},\ \frac{1}{1/\tau_\zeta^2 + n_s}\right),$$
 
 with $n_s = 50$ rated responses. $(\mu_\zeta, \rho)$ is a Bayesian linear regression of
-the six $\zeta_s$ on $(1, \theta_s)$ with known noise $\tau_\zeta^2$: precision
+the seven $\zeta_s$ on $(1, \theta_s)$ with known noise $\tau_\zeta^2$: precision
 $\Lambda = \mathrm{diag}(1, 1) + X^\top X/\tau_\zeta^2$, mean $\Lambda^{-1} X^\top \zeta / \tau_\zeta^2$.
-Then $\tau_\zeta^2 \sim \mathrm{IG}(2 + 6/2,\ 0.5 + \tfrac12 \sum_s (\zeta_s - \mu_\zeta - \rho\theta_s)^2)$.
+Then $\tau_\zeta^2 \sim \mathrm{IG}(2 + 7/2,\ 0.5 + \tfrac12 \sum_s (\zeta_s - \mu_\zeta - \rho\theta_s)^2)$.
 
 A system I never rated has no data on its $\zeta_s$, so its conditional is just the
 prior $N(\mu_\zeta + \rho\theta_s, \tau_\zeta^2)$. I leave it out of the state (it
 integrates to 1) and draw it fresh only when recording each draw. Keeping it in the
-state would make 13 extra prior draws feed back into $\tau_\zeta$ for no reason.
+state would make 12 extra prior draws feed back into $\tau_\zeta$ for no reason.
 
 ### 3.10 The rest, given $q$ and $x^*$
 
@@ -377,9 +379,9 @@ anything else uses it ($x^*$ in step 2, $y^*$ in step 4, $q$ in step 7). That's 
 condition for a partially collapsed sampler to keep the right stationary distribution.
 Each other step leaves the posterior unchanged on its own, so the whole sweep does.
 
-One sweep takes about 5 ms on my laptop for 3,135 responses and 22,000 scorer values,
-all vectorised with numpy (`np.bincount` does every per-system, per-item and per-scorer
-sum).
+One sweep takes about 10 ms on my laptop (with the other fits running at the same time)
+for 3,135 responses and 22,000 scorer values, all vectorised with numpy (`np.bincount`
+does every per-system, per-item and per-scorer sum).
 
 ### Truncated normal draws
 
@@ -454,10 +456,11 @@ range the cutpoints cover.
 From [`results/model_checks.md`](../results/model_checks.md) and the real fits.
 
 **On my data.** 4 chains × (1,000 warm-up + 2,000 kept) sweeps. Every one of the ~250
-parameters has R-hat ≤ 1.011 in both versions of the model. The lowest bulk ESS is 497
-(σ, out of 8,000 draws), and the system scores have at least 842. Each fit takes
-about 70 s on one core (roughly 5 ms per sweep). Trace plots are in
-`figures/model_trace.png`. The cutpoint step accepts about 30% of proposals.
+parameters has R-hat ≤ 1.014 in both versions of the model. The lowest bulk ESS is 389
+(a scorer slope $\lambda$, out of 8,000 draws), and the system scores have at least 819.
+Each fit takes about 2 minutes, about 10 ms a sweep with the fits running side by side.
+Trace plots are in `figures/model_trace.png`. The cutpoint step accepts 26% to 36% of
+proposals.
 
 ![trace plots](../figures/model_trace.png)
 
@@ -479,11 +482,12 @@ made obvious.
 ![SBC](../figures/model_sbc.png)
 
 **Recovery on data shaped like mine** (3 simulated data sets with my missing pattern
-and parameters near my posterior). System scores: 77% of true values inside the 50%
-intervals and 89% inside the 90% intervals. $\theta$, $\beta$, $a$, $\zeta$ are fine.
+and parameters near my posterior). I ran these checks before I rated gpt-oss-20b, so the
+fake data have six rated systems, not seven. System scores: 77% of true values inside
+the 50% intervals and 89% inside the 90% intervals. $\theta$, $\beta$, $a$, $\zeta$ are fine.
 But $\lambda$ is too low (mean z = −1.8) and $\sigma$ too high (z = +2.1). Their product
 $\lambda\sigma$, which doesn't depend on the overall scale of $q$, is recovered well
-(48% and 97%). So this is the scale direction of section 2: only my 300 ratings fix the
+(48% and 97%). So this is the scale direction of section 2: only the ratings fix the
 unit of $q$, and with the content term most of what they say goes into $\zeta$, so the
 priors on $\sigma$ and $\lambda$ have a visible pull. It doesn't affect anything on my
 rating scale. The scores of the strongest fake system were too low though (85 true, 75
@@ -498,10 +502,11 @@ Everything here is from [`results/model.md`](../results/model.md).
 
 ### The one-factor model doesn't fit my ratings
 
-Even with all 300 ratings, the one-factor model says gpt-oss-120b would get 58.6 [47.5,
-69.0] from me on its 50 items. I gave it 86.5. It also says 20.9 for sft05-all, which I
-gave 11.0. The posterior predictive check makes it plain: the one-factor model expects
-12–34% of gpt-oss-120b's ratings to be 1s, and I gave one.
+Even with all 350 ratings, the one-factor model says gpt-oss-120b would get 62.9 [52.5,
+73.0] from me on its 50 items. I gave it 86.5. It says 56.0 [46.0, 66.0] for
+gpt-oss-20b, which I gave 69.5, and 22.4 for sft05-all, which I gave 11.0. The
+posterior predictive check makes it plain: the one-factor model expects 10–30% of
+gpt-oss-120b's ratings to be 1s, and I gave one.
 
 The reason is that the scorers can barely tell gpt-oss-120b from the salamandra systems.
 Its harness mean is 90 against their 72, but the systems are nearly all at the ceiling
@@ -511,11 +516,12 @@ and my ratings get explained as noise. With one factor there is nowhere else for
 system is much better than the scorers think" to go.
 
 The content term gives it somewhere. With it, the fit on the rated systems is good
-(gpt-oss-120b 82.9 [73.0, 91.5], sft05-all 11.8 [5.0, 19.5]) and all rating
-distributions pass the predictive check. The estimated content effects, in units of my
-rating noise: $\zeta$ = −1.0 to −1.1 for the 0.5B systems, −0.7 to −0.4 for the
-salamandra ones, +1.0 for gpt-oss-120b. $\rho$ = 0.8 [−0.2, 1.6]: content tends to go
-with form, but six systems can't say how strongly. $\tau_\zeta$ = 0.6 [0.3, 1.1].
+(gpt-oss-120b 83.3 [73.5, 91.5], gpt-oss-20b 69.5 [58.0, 80.0], sft05-all 12.0 [5.5,
+20.0]) and the rating distributions nearly all pass the predictive check. The estimated
+content effects, in units of my rating noise: $\zeta$ = −1.0 to −1.1 for the 0.5B
+systems, −0.7 for base-fewshot, −0.6 to −0.3 for the salamandra ones, +0.5 for
+gpt-oss-20b and +1.0 for gpt-oss-120b. $\rho$ = 0.9 [0.0, 1.7]: content tends to go
+with form, but seven systems can't say how strongly. $\tau_\zeta$ = 0.6 [0.3, 1.0].
 
 ### Calibration curve
 
@@ -525,21 +531,24 @@ Left: single responses grouped by harness score. Right: systems.
 
 | harness score of a response | responses | my mean rating (n) | model, those same responses |
 |---|---|---|---|
-| 0 | 964 | 3.8 (91) | 13.3 [11.2, 15.7] |
-| (0, 50) | 451 | 5.1 (34) | 9.8 [7.3, 12.7] |
-| [50, 80) | 97 | 25.0 (12) | 33.0 [26.7, 39.3] |
-| [80, 90) | 325 | 30.0 (25) | 26.7 [22.9, 30.6] |
-| [90, 100) | 510 | 54.8 (47) | 47.0 [42.2, 51.8] |
-| 100 | 826 | 61.3 (93) | 53.9 [49.9, 58.0] |
+| 0 | 964 | 5.8 (99) | 16.4 [14.3, 18.9] |
+| (0, 50) | 451 | 6.4 (35) | 10.6 [8.2, 13.4] |
+| [50, 80) | 97 | 25.0 (12) | 33.3 [26.9, 39.7] |
+| [80, 90) | 325 | 41.4 (32) | 36.3 [33.0, 40.1] |
+| [90, 100) | 510 | 58.5 (62) | 52.4 [48.1, 56.6] |
+| 100 | 826 | 65.9 (115) | 59.2 [56.0, 62.5] |
 
-A response the harness gives 100 is worth about 61 on my scale, and those 93 responses
+A response the harness gives 100 is worth about 66 on my scale, and those 115 responses
 got every rating from 1 to 5. That's the ceiling: once everything passes, the harness
-can't see what's left. A harness 0 does mean a bad response (3.8). So for single
-responses the harness is a good detector of failure and a poor measure of quality.
+can't see what's left. A harness 0 mostly does mean a bad response (5.8). But three of
+gpt-oss-20b's eight harness-0 answers got a 3, 4 or 5 from me, so even that isn't
+certain. For single responses the harness is a good detector of failure and a poor
+measure of quality.
 
-For systems (right panel) the weak ones sit 15 to 40 points under the diagonal and
-gpt-oss-120b sits on it. The model's curve is flatter than my ratings at both ends
-(13 vs 4 at harness 0, 54 vs 61 at harness 100), which is a real misfit (section 8).
+For systems (right panel) the five weak ones sit 18 to 42 points under the diagonal,
+gpt-oss-20b 10 points under and gpt-oss-120b on it. The model's curve is flatter than
+my ratings at both ends (16 vs 6 at harness 0, 59 vs 66 at harness 100), which is a
+real misfit (section 8).
 
 ### Corrected leaderboard
 
@@ -547,84 +556,128 @@ Expected rating on my 0–100 scale over all 165 items, posterior mean and 95% i
 
 | system | rated | harness | one factor | with content | mine (50 items) |
 |---|---|---|---|---|---|
-| gpt-oss-120b | yes | 90.4 | 58.4 [51.9, 64.9] | 83.8 [76.8, 89.7] | 86.5 |
-| salamandra-7b |  | 74.4 | 51.9 [45.5, 58.5] | 60.4 [20.1, 91.5] |  |
-| qwen3.8-27b |  | 84.8 | 51.7 [45.4, 58.1] | 59.1 [20.7, 89.6] |  |
-| gpt-oss-20b |  | 80.6 | 50.3 [44.0, 56.6] | 57.8 [19.6, 89.5] |  |
-| sala-fewshot |  | 70.0 | 40.6 [35.2, 46.2] | 45.9 [13.7, 80.6] |  |
-| sala-constraints |  | 68.4 | 39.5 [34.3, 45.0] | 44.4 [12.6, 79.8] |  |
-| salamandra-2b | yes | 71.6 | 41.3 [36.2, 46.5] | 40.6 [32.3, 49.3] | 39.5 |
-| qwen14b-base |  | 65.8 | 32.1 [27.5, 37.0] | 33.7 [8.5, 69.3] |  |
-| sala-mixed | yes | 71.7 | 39.8 [34.9, 45.0] | 31.5 [23.5, 39.8] | 31.5 |
-| qwen7b-base |  | 60.2 | 30.1 [25.7, 34.7] | 30.9 [7.1, 66.5] |  |
-| qwen3b-base |  | 48.9 | 23.1 [19.4, 27.1] | 21.9 [3.7, 55.6] |  |
-| sft-600 |  | 49.2 | 22.6 [18.9, 26.6] | 21.6 [3.6, 55.6] |  |
-| base-zeroshot |  | 36.1 | 17.8 [14.5, 21.5] | 15.4 [1.9, 45.8] |  |
-| sft05-long |  | 31.4 | 17.0 [13.7, 20.5] | 14.7 [1.7, 43.9] |  |
-| base-fewshot | yes | 41.3 | 18.9 [15.6, 22.5] | 14.7 [9.3, 21.0] | 17.0 |
-| sft05-3ep |  | 33.5 | 16.4 [13.1, 19.9] | 14.3 [1.7, 44.3] |  |
-| sft05-600 |  | 25.4 | 14.9 [11.8, 18.3] | 12.7 [1.4, 41.4] |  |
-| sft05-all | yes | 35.5 | 19.3 [15.9, 22.9] | 9.9 [5.8, 15.0] | 11.0 |
-| base05-zeroshot | yes | 22.3 | 11.6 [9.0, 14.5] | 7.0 [3.7, 11.6] | 7.5 |
+| gpt-oss-120b | yes | 90.4 | 63.0 [57.2, 68.7] | 84.2 [77.7, 89.8] | 86.5 |
+| gpt-oss-20b | yes | 80.6 | 56.7 [51.1, 62.3] | 70.6 [62.5, 78.2] | 69.5 |
+| salamandra-7b |  | 74.4 | 56.5 [50.6, 62.5] | 64.1 [29.2, 91.3] |  |
+| qwen3.8-27b |  | 84.8 | 56.4 [50.7, 62.3] | 63.4 [27.8, 89.9] |  |
+| sala-fewshot |  | 70.0 | 44.7 [39.5, 49.9] | 48.5 [17.0, 81.1] |  |
+| sala-constraints |  | 68.4 | 43.5 [38.5, 48.7] | 46.6 [15.3, 79.3] |  |
+| salamandra-2b | yes | 71.6 | 45.1 [40.3, 49.9] | 40.9 [32.6, 49.5] | 39.5 |
+| qwen14b-base |  | 65.8 | 35.7 [31.2, 40.3] | 35.4 [10.1, 69.6] |  |
+| qwen7b-base |  | 60.2 | 33.5 [29.2, 37.9] | 32.1 [8.9, 64.7] |  |
+| sala-mixed | yes | 71.7 | 43.4 [38.7, 48.3] | 31.9 [24.1, 40.4] | 31.5 |
+| qwen3b-base |  | 48.9 | 25.7 [21.9, 29.7] | 22.2 [4.6, 54.0] |  |
+| sft-600 |  | 49.2 | 25.1 [21.2, 29.0] | 21.7 [4.3, 54.5] |  |
+| base-zeroshot |  | 36.1 | 19.9 [16.4, 23.6] | 15.1 [2.1, 42.9] |  |
+| base-fewshot | yes | 41.3 | 20.9 [17.6, 24.4] | 14.7 [9.5, 20.9] | 17.0 |
+| sft05-long |  | 31.4 | 18.8 [15.2, 22.4] | 14.4 [2.1, 42.9] |  |
+| sft05-3ep |  | 33.5 | 18.1 [14.7, 21.7] | 13.7 [1.8, 41.5] |  |
+| sft05-600 |  | 25.4 | 16.5 [13.2, 20.0] | 11.9 [1.4, 37.7] |  |
+| sft05-all | yes | 35.5 | 21.2 [17.5, 24.9] | 9.9 [5.9, 15.1] | 11.0 |
+| base05-zeroshot | yes | 22.3 | 12.7 [9.9, 15.7] | 6.9 [3.6, 11.5] | 7.5 |
 
-For the 13 systems I didn't rate, the content model's intervals are 30 to 70 points
+For the 12 systems I didn't rate, the content model's intervals are 36 to 64 points
 wide. That is the honest answer. The scorers place these systems fairly precisely in
-$q$ (the one-factor intervals are about 12 points wide), but the model has learnt from
-my six systems that content can differ from form by about $\tau_\zeta = 0.6$ rating-noise
-units per system, and nothing about an unrated system tells it which way. The one-factor
-intervals are narrow only because they assume that can't happen, and the next section shows
-that assumption fails.
+$q$ (the one-factor intervals are 7 to 12 points wide), but the model has learnt from
+my seven systems that content can differ from form by about $\tau_\zeta = 0.6$
+rating-noise units per system, and nothing about an unrated system tells it which way.
+The one-factor intervals are narrow only because they assume that can't happen, and
+the next two sections show that assumption fails.
 
 What the leaderboard does support: the order of the posterior means is close to the
 harness order, the scores are much lower than the harness says everywhere except at
-the very top, and the unrated 0.5B fine-tunes and base-zeroshot have upper ends of 41
-to 46. It can't separate salamandra-7b, qwen3.8-27b and gpt-oss-20b from each other or
-from the salamandra-2b variants.
+the very top, and the unrated 0.5B fine-tunes and base-zeroshot have upper ends of 38
+to 43. It can't separate salamandra-7b and qwen3.8-27b from each other, from
+gpt-oss-20b, or from the salamandra-2b variants.
 
-### Leave one system out
+### Testing a prediction
+
+Everything above is fitted to the systems I rated, so it can't show whether the model
+works on a system it hasn't seen. To test that properly, I fitted everything on my
+first six rated systems and wrote down a prediction for every unrated system
+([`results/predictions.md`](../results/predictions.md)). I committed that file
+(4ffaa2d) before rating anything new, so I couldn't adjust the predictions afterwards.
+The file itself said every method would probably be too low for a strong system,
+because only one of those six systems was strong.
+
+Then I rated gpt-oss-20b on the same 50 items. I rated them with an assistant that
+checked facts and suggested scores; I changed some. On a second look I also changed
+four of my own scores, which moved the mean from 72.0 to 69.5. Both versions and my
+notes are in `data/ratings_gpt-oss-20b.json`.
+
+From [`results/prediction_check.md`](../results/prediction_check.md):
+
+| method | predicted | error | 95% interval | contains my rating (69.5) |
+|---|---|---|---|---|
+| harness | 79.4 | +9.9 | - | - |
+| isotonic | 43.7 | −25.8 | - | - |
+| ridge | 49.6 | −19.9 | - | - |
+| model, one factor | 49.4 | −20.1 | [39.0, 60.5] | no |
+| model, with content | 57.4 | −12.1 | [19.5, 89.5] | yes |
+
+- Every calibrated method was too low, by 12 to 26 points. They all learnt from five
+  weak systems and one strong one, and gpt-oss-20b sits in between.
+- The raw harness was the closest, 10 points too high. On the five weak systems it had
+  been 18 to 42 points too high, so this is not because the harness is good. It is
+  because gpt-oss-20b, like gpt-oss-120b, is good at things the scorers can't see.
+- Only the with-content interval contained the truth, and it is 70 points wide. The
+  one-factor interval was 21 points wide and missed by 9.
+
+So the prediction went the way the file said it would, and the only interval that
+contained the truth is the one that admits it barely knows.
+
+### Leave one system out, with seven systems
 
 For each rated system I hide its 50 ratings, refit, and predict my mean rating on its
-50 items. Its scorer values stay in, as they would for a new system.
+50 items. Its scorer values stay in, as they would for a new system. The gpt-oss-20b row
+is the same set-up as the committed prediction, but with a different seed and fewer
+draws, so it differs from it by under half a point.
 
 | system | mine | harness | isotonic | ridge | one factor | with content |
 |---|---|---|---|---|---|---|
-| base05-zeroshot | 7.5 | 25.1 | 14.4 | 13.9 | 14.4 [7.5, 22.0] | 11.3 [0.0, 47.5] |
-| sft05-all | 11.0 | 40.3 | 23.9 | 22.7 | 24.7 [16.0, 34.0] miss | 23.5 [3.0, 62.5] |
-| base-fewshot | 17.0 | 47.2 | 25.2 | 33.5 | 22.1 [14.0, 30.5] | 19.4 [2.0, 56.5] |
-| sala-mixed | 31.5 | 73.2 | 40.3 | 42.0 | 43.9 [33.5, 55.0] miss | 51.3 [16.5, 84.5] |
-| salamandra-2b | 39.5 | 74.9 | 40.8 | 42.6 | 42.6 [32.5, 53.0] | 50.5 [15.5, 87.5] |
-| gpt-oss-120b | 86.5 | 89.8 | 41.6 | 42.9 | 42.4 [31.5, 53.5] miss | 45.7 [13.5, 79.5] miss |
+| base05-zeroshot | 7.5 | 25.1 | 17.0 | 16.3 | 16.0 [9.0, 23.5] miss | 9.3 [0.0, 36.5] |
+| sft05-all | 11.0 | 40.3 | 27.1 | 26.5 | 26.9 [18.0, 36.0] miss | 23.3 [4.0, 58.5] |
+| base-fewshot | 17.0 | 47.2 | 28.7 | 36.5 | 24.4 [16.0, 33.0] | 19.4 [2.0, 53.5] |
+| sala-mixed | 31.5 | 73.2 | 45.4 | 44.9 | 47.8 [37.5, 58.5] miss | 53.0 [22.5, 84.0] |
+| salamandra-2b | 39.5 | 74.9 | 45.4 | 45.9 | 47.1 [36.5, 57.5] | 52.9 [19.0, 85.0] |
+| gpt-oss-20b | 69.5 | 79.4 | 43.7 | 49.6 | 49.4 [38.5, 60.5] miss | 57.1 [20.0, 89.0] |
+| gpt-oss-120b | 86.5 | 89.8 | 50.6 | 50.8 | 50.9 [40.5, 61.5] miss | 58.4 [24.5, 88.0] |
 
-| method | mean abs. error | max abs. error | 95% interval covers | mean width |
-|---|---|---|---|---|
-| harness | 26.3 | 41.7 | - | - |
-| isotonic on harness, other 5 systems | 13.8 | 44.9 | - | - |
-| ridge on scorer features, other 5 systems | 15.3 | 43.6 | - | - |
-| model, one factor | 14.2 | 44.1 | 3 of 6 | 18.8 |
-| model, with content | 15.1 | 40.8 | 5 of 6 | 61.3 |
+| method | mean abs. error | max abs. error | mean error | 95% interval covers | mean width |
+|---|---|---|---|---|---|
+| harness | 23.9 | 41.7 | +23.9 | - | - |
+| isotonic on harness, other 6 systems | 17.0 | 35.9 | −0.6 | - | - |
+| ridge on scorer features, other 6 systems | 17.0 | 35.7 | +1.1 | - | - |
+| model, one factor | 15.9 | 35.6 | +0.0 | 2 of 7 | 19.2 |
+| model, with content | 13.1 | 28.1 | +1.6 | 7 of 7 | 57.5 |
 
 This is mostly a negative result, and I think it's the most useful one here.
 
-- No method that learns from the other five systems gets gpt-oss-120b right. They all
-  say about 42–46; I gave 86.5. With gpt-oss-120b held out, the best remaining system
-  scores 39.5 from me, so there is no example of a system that is good in the way the
-  scorers can't see. Every method extrapolates from weak systems and concludes that a
-  harness of 90 means about 42. The raw harness is right for this one system and wrong
-  by 18 to 42 points for the other five.
-- On the five weaker systems, the model's point predictions are no better than a simple
-  isotonic map from harness to my rating (mean absolute error 14.2 against 13.8). The
-  measurement model doesn't buy accuracy here.
-- The one-factor intervals are too narrow: they miss 3 of 6. The content model's
-  intervals cover 5 of 6 but are about 60 points wide, so they mostly say "somewhere
-  between bad and good". It still misses gpt-oss-120b, because with only five weak
-  systems to learn from, $\rho$ and $\tau_\zeta$ don't allow for a system that much
-  better than its form.
+- Two strong systems are still not enough. With six systems I thought one or two more
+  strong ones would fix the gpt-oss-120b problem. They don't. With gpt-oss-120b held
+  out, every method that learns from the other six says about 51 to 58; I gave 86.5.
+  With gpt-oss-20b held out, they say 44 to 57; I gave 69.5. The raw harness is the
+  closest for both.
+- The clearest evidence that the harness level doesn't decide my rating:
+  salamandra-2b has a harness of 74.9 on my items and I rated it 39.5; gpt-oss-20b has
+  79.4 and I rated it 69.5. Five harness points apart, thirty rating points apart. No
+  increasing map from harness to rating can get both right, and the scorer features
+  don't separate them either (ridge says 45.9 and 49.6).
+- Adding a second strong system made the weak ones worse. The harness-based baselines
+  and the one-factor model now predict all five weak systems higher than with six
+  systems, and the one-factor interval misses base05-zeroshot too. On the five weak systems the model's point predictions are about as good as
+  isotonic (mean absolute error 11.1 against 11.4), so the measurement model doesn't
+  buy much accuracy there.
+- The one-factor intervals are too narrow: they miss 5 of 7. The content model's
+  intervals cover all 7, but they are about 58 points wide, so they mostly say
+  "somewhere between bad and good". It has the smallest mean error (13.1), but with
+  intervals that wide the point prediction doesn't mean much.
 
-So the model can't measure an unrated system to within a few points. What it can do is
-say how uncertain that is, which neither the raw harness nor a calibration curve does,
-and which PPI can't do at all without ratings. And it says where more ratings would
-help most: one or two more strong systems, so that the relation between form and
-content is learnt from more than one good example.
+So the harness's error is specific to each system and doesn't carry over from the
+systems I rated to a new one. The model can't measure an unrated system to within a
+few points. What it can do is say how uncertain that is, which neither the raw harness
+nor a calibration curve does. For a system I actually care about, the answer is to
+rate some of its answers and use PPI (`docs/ppi.md`), which says how few I need.
 
 ### Which scorers carry information, and where
 
@@ -633,41 +686,41 @@ content is learnt from more than one good example.
 Each panel is the Fisher information about $q$ in one reading of one scorer, against
 $q$ (centred at the mean response; one unit is one sd of my rating noise). The ticks at
 the bottom are the systems' mean $q$; the dashed line is one of my ratings at its most
-informative (0.89).
+informative (0.90).
 
-| scorer | base05-zeroshot | sala-mixed | gpt-oss-120b |
-|---|---|---|---|
-| language | 0.22 | 0.03 | 0.01 |
-| lexical_purity | 1.18 | 0.04 | 0.00 |
-| lexicon | 3.34 | 1.37 | 0.48 |
-| agreement | 0.31 | 0.19 | 0.14 |
-| complete | 0.23 | 0.02 | 0.01 |
-| no_loop | 0.77 | 0.06 | 0.01 |
-| constraints | 0.56 | 0.44 | 0.37 |
-| contains_answer | 0.23 | 2.56 | 2.22 |
-| chrf | 9.74 | 10.10 | 9.51 |
-| json_valid | 0.00 | 0.00 | 0.00 |
-| non_empty | 0.00 | 0.00 | 0.00 |
-| all scorers, average response | 6.63 | 4.20 | 3.13 |
+| scorer | base05-zeroshot | sala-mixed | gpt-oss-20b | gpt-oss-120b |
+|---|---|---|---|---|
+| language | 0.21 | 0.03 | 0.01 | 0.01 |
+| lexical_purity | 1.13 | 0.03 | 0.01 | 0.00 |
+| lexicon | 3.08 | 1.29 | 0.70 | 0.46 |
+| agreement | 0.29 | 0.18 | 0.15 | 0.13 |
+| complete | 0.20 | 0.02 | 0.01 | 0.01 |
+| no_loop | 0.73 | 0.05 | 0.02 | 0.01 |
+| constraints | 0.54 | 0.43 | 0.38 | 0.35 |
+| contains_answer | 0.21 | 2.51 | 2.43 | 2.16 |
+| chrf | 9.25 | 9.55 | 9.36 | 9.08 |
+| json_valid | 0.00 | 0.00 | 0.00 | 0.00 |
+| non_empty | 0.00 | 0.00 | 0.00 | 0.00 |
+| all scorers, average response | 6.23 | 3.98 | 3.37 | 3.01 |
 
 - The language checks (language, lexical_purity, complete, no_loop) peak well below
   where any of my systems sit. They tell broken answers from working ones, and by the
   level of my weakest system they have nothing left to say. This is the censoring story
   in numbers.
 - Only chrf (translation only) and contains_answer (factual QA only) still carry real
-  information around gpt-oss-120b. Both compare against a reference answer, so they
-  look at content, not just form.
+  information around the two gpt-oss systems. Both compare against a reference answer,
+  so they look at content, not just form.
 - json_valid and non_empty carry almost nothing ($\lambda$ = 0.13 and 0.01): nearly
   every system produces valid JSON and non-empty answers, whatever their quality.
-- Averaged over a response's scorers, the information falls from 6.6 at the weakest
-  rated system to 3.1 at the strongest. That is still more than one rating, but it is
-  information about form, and the start of section 7 showed form isn't what separates the strong
-  systems.
+- Averaged over a response's scorers, the information falls from 6.2 at the weakest
+  rated system to 3.0 at the strongest. That is still more than one rating, but it is
+  information about form, and the start of section 7 showed form isn't what separates
+  the strong systems.
 
 So single scorers are the other way round from how the harness looks as a whole: they
 are informative at the bottom and saturate at the top. My reading is that the harness
-looks accurate at the top only because gpt-oss-120b is also good at the things the
-scorers can't see. The leave-one-system-out results say the same.
+looks accurate at the top only because the gpt-oss systems are also good at the things
+the scorers can't see. The leave-one-system-out results say the same.
 
 ### Posterior predictive checks
 
@@ -676,24 +729,27 @@ scorers can't see. The leave-one-system-out results say the same.
 - Scorer pass and fail rates are reproduced for every scorer except chrf, which never
   hits 0 in the data (the model expects 2–5%) and hits exactly 1 more often (14% against
   8–13%). chrf is a bounded overlap score rather than a clipped normal, so the Tobit is
-  only an approximation for it.
+  only an approximation for it. lexicon at 0 is also flagged, but only just (0.12 at
+  the top of the range).
 - Rating distributions: the one-factor model fails for gpt-oss-120b (4 of 5 categories
-  outside the 95% range), sft05-all and salamandra-2b. The content model passes all
-  six.
-- Harness means recomputed from replicated scorer values come out too low for 4 (one
-  factor) and 6 (with content) of the 19 systems, e.g. base-fewshot 41.3 against
-  [27.3, 40.8]. The real value is never below the range. Given $q$ the model
-  makes the scorers fail independently. In the data, failures cluster in the same
-  responses (an answer in Spanish fails language, lexicon and lexical_purity together),
-  so fewer responses get hit by the harness's gate than the model expects.
+  outside the 95% range), gpt-oss-20b (too few 1s), sft05-all and salamandra-2b. The
+  content model is just outside for two: salamandra-2b's 2s (34% against 8–30%) and
+  gpt-oss-120b's 4s (32% against 8–30%).
+- Harness means recomputed from replicated scorer values come out too low for 5 of the
+  19 systems in both versions, e.g. base-fewshot 41.3 against [28.3, 41.0]. The real
+  value is never below the range. Given $q$ the model makes the scorers fail
+  independently. In the data, failures cluster in the same responses (an answer in
+  Spanish fails language, lexicon and lexical_purity together), so fewer responses get
+  hit by the harness's gate than the model expects.
 
 ## 8. What the model gets wrong
 
 - **Unrated systems are barely measured.** The content term is what lets the model fit
-  my ratings, and it is also why it can't say much about a system I didn't rate. With
-  six rated systems, five of them weak, that is the real limit, not the sampler.
-- **Response-level calibration is too flat.** The model gives harness-0 responses 13
-  where I gave 4, and harness-100 responses 54 where I gave 61. A linear-Gaussian link
+  my ratings, and it is also why it can't say much about a system I didn't rate. A
+  second strong system didn't change that (section 7): the harness misses something
+  different for each system. That is the real limit, not the sampler.
+- **Response-level calibration is too flat.** The model gives harness-0 responses 16
+  where I gave 6, and harness-100 responses 59 where I gave 66. A linear-Gaussian link
   can't represent "one failed check sinks the answer" as sharply as it happens. A model
   with a gate (my rating at most some function of the worst scorer) would be the next
   thing to try.
