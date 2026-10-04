@@ -249,9 +249,8 @@ def fit_ridge(x: FloatArray, y: FloatArray, alpha: float) -> Ridge:
     """Ridge on standardised columns, intercept not penalised."""
     mean = x.mean(axis=0)
     scale = x.std(axis=0)
-    # A column that is constant in the training rows (a scorer that never fired, say)
-    # would divide by zero. Leaving it unscaled is harmless, since it is all zeros
-    # after centring.
+    # A column that never changes in the training rows would mean dividing by zero, so
+    # I leave it unscaled. It's all zeros after centring anyway.
     scale[scale == 0] = 1.0
     z = (x - mean) / scale
     coef = np.linalg.solve(z.T @ z + alpha * np.eye(z.shape[1]), z.T @ (y - y.mean()))

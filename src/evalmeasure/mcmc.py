@@ -24,8 +24,8 @@ def truncnorm(
     b = (np.asarray(hi, dtype=np.float64) - m) / s
     a, b = np.broadcast_arrays(a, b)
 
-    # Phi(x) for very negative x is tiny but stored fine, 1 - Phi(x) for large x rounds
-    # to 0. So I flip an interval in the upper tail to the lower tail and work with log Phi.
+    # Phi(x) is fine for very negative x, but 1 - Phi(x) rounds to 0 for large x. So I
+    # mirror intervals in the upper tail into the lower tail and work with log Phi.
     flip = a > -b
     a2 = np.where(flip, -b, a)
     b2 = np.where(flip, -a, b)
@@ -33,7 +33,7 @@ def truncnorm(
     log_pa = log_ndtr(a2)
     log_pb = log_ndtr(b2)
     u = rng.random(a2.shape)
-    # log(Phi(a2) + u (Phi(b2) - Phi(a2))), written relative to Phi(b2)
+    # a uniform point between Phi(a2) and Phi(b2), on the log scale
     ratio = np.exp(log_pa - log_pb)
     log_p = log_pb + np.log(u + (1.0 - u) * ratio)
     z = np.clip(ndtri_exp(np.minimum(log_p, 0.0)), a2, b2)
@@ -121,7 +121,7 @@ def ess_basic(x: NDArray[np.float64]) -> float:
     rho = 1.0 - (within - np.mean(acov, axis=0)) / var_plus
     rho[0] = 1.0
 
-    # Geyer: sum pairs rho_{2k} + rho_{2k+1} while positive, never letting them grow
+    # Geyer's rule: add up pairs of autocorrelations while they stay positive and shrink
     total = 0.0
     prev = np.inf
     for k in range(0, n - 1, 2):

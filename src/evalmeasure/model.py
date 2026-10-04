@@ -82,7 +82,7 @@ def prepare(
     non_empty = scores[:, names.index("non_empty")] >= 1.0
     if fill_one_sided:
         agree = names.index("agreement")
-        # an item where agreement ever fired expects Catalan and long enough answers
+        # if agreement fired on an item for any system, silence there means a pass
         fired = np.zeros(len(data.items), dtype=bool)
         fired[data.item_idx[~np.isnan(scores[:, agree])]] = True
         fill = np.isnan(scores[:, agree]) & fired[data.item_idx] & non_empty
@@ -426,8 +426,8 @@ class Sampler:
         s.m = num_m / prec_m + rng.standard_normal(self.n_buckets) / np.sqrt(prec_m)
 
         # Shift every system up by c and every item down by c (and mu_zeta down by
-        # rho c, so zeta's link to theta doesn't change). Nothing in the data notices,
-        # only the priors on mu_theta, the bucket means and mu_zeta.
+        # rho c, so zeta's link to theta stays the same). The data can't tell, only
+        # the priors can.
         prec_c = (
             1.0 / p.mu_theta_sd**2 + self.n_buckets / p.bucket_sd**2 + s.rho**2 / p.mu_zeta_sd**2
         )

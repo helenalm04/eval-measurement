@@ -38,8 +38,7 @@ def test_strata_match_the_sampling_code():
 
 
 def test_inclusion_probabilities_add_up_to_50():
-    # The design always picks exactly 50 items, so the expected sample size, the sum of
-    # p_h * N_h, has to be 50 too. The bucket sizes add up to 67 like v1.
+    # The design always picks 50 items, so the expected number picked must be 50 too.
     pop = {"a": 15, "b": 14, "c": 12, "d": 12, "e": 8, "f": 6}
     p = inclusion_probabilities(pop)
     expected = sum(p[b] * n for b, n in pop.items())
