@@ -41,15 +41,6 @@ With PPI++ and a small cross-fitted predictor, the harness was worth 8 to 57 ext
 ratings per model. For one of my fine-tunes, the harness said +13 points; with my
 ratings it's about +3, and not clearly above zero.
 
-## Limitations
-
-- One rater: me. A second Catalan speaker is the obvious next step.
-- For gpt-oss-20b I rated with an assistant that checked facts and suggested scores,
-  and I changed some. The other six models I rated on my own.
-- 50 questions per model, and only two of the seven rated models are strong.
-- The harness code isn't public yet. [`data/README.md`](data/README.md) explains how it
-  works.
-
 ## What's here
 
 | | |
