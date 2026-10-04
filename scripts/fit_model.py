@@ -1,7 +1,3 @@
-"""Fit the model to my data and write results/model.md and figures/model_*.png.
-
-Runs both versions of the model, leave-one-system-out and the predictive checks. A few minutes."""
-
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor

@@ -1,7 +1,3 @@
-"""Check the sampler on simulated data and write results/model_checks.md and two figures.
-
-Parameter recovery and simulation-based calibration. Takes a few minutes, all seeded."""
-
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor

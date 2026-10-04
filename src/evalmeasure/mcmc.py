@@ -1,7 +1,3 @@
-"""MCMC tools that don't know about the model: a truncated normal sampler, R-hat and ESS.
-
-R-hat and ESS follow Vehtari et al. (2021)."""
-
 from __future__ import annotations
 
 import numpy as np

@@ -1,7 +1,3 @@
-"""Predict my mean rating for each unrated system on my 50 items, before I rate any of them.
-
-Writes results/predictions.md. I commit it before rating, so the predictions can't move."""
-
 from __future__ import annotations
 
 from concurrent.futures import ProcessPoolExecutor

@@ -1,15 +1,10 @@
-"""How the 50 rated items were sampled, and the bucket sizes that follow from it.
-
-The items are a seeded random sample from the 67 v1 items: up to 8 per bucket, then 4
-more from what was left. data/README.md explains why this matters."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from evalmeasure.data import RATED_SYSTEMS, Responses
 
-# The two numbers from the sampling code: step 1 and step 2 above.
+# Up to 8 items per bucket, then 4 more from what was left (see data/README.md).
 PER_BUCKET = 8
 TOP_UP = 4
 
@@ -55,7 +50,7 @@ def inclusion_probabilities(population: dict[str, int]) -> dict[str, float]:
 
 
 def check_rated_items_are_v1(data: Responses) -> None:
-    """All rated items should be in v1, otherwise the design above is wrong."""
+    """All rated items should be in v1, otherwise the sampling design does not apply."""
     bad = data.rated & ~data.in_v1
     if bad.any():
         items = sorted({data.items[i] for i in data.item_idx[bad]})

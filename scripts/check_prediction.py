@@ -1,7 +1,3 @@
-"""Compare my gpt-oss-20b ratings with the predictions I committed before rating it.
-
-Writes results/prediction_check.md."""
-
 from __future__ import annotations
 
 import json

@@ -1,7 +1,3 @@
-"""Fake data from the model, to check the sampler and for posterior predictive checks.
-
-Also has the harness's scoring rule, to recompute harness scores from fake scorer values."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

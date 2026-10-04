@@ -1,7 +1,3 @@
-"""A latent quality model linking the harness scorers to my ratings, with a Gibbs sampler.
-
-The model, every update and why each one is there are in docs/model.md."""
-
 from __future__ import annotations
 
 import time

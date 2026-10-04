@@ -1,5 +1,3 @@
-"""Checks that the data loads as expected and matches how the sample was drawn."""
-
 import numpy as np
 
 from evalmeasure.data import RATED_SYSTEMS, load, rating_to_100

@@ -1,5 +1,3 @@
-"""Checks the PPI estimators on fake data where I know the truth, then on the real table."""
-
 import numpy as np
 import pytest
 

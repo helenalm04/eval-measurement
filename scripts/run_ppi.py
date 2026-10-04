@@ -1,5 +1,3 @@
-"""Run the PPI experiments and write results/ppi.md and the figures. Takes about a minute."""
-
 from __future__ import annotations
 
 from collections.abc import Callable

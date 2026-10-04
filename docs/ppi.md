@@ -37,7 +37,7 @@ different intervals and need different assumptions.
 $$\theta^{(a)} = \sum_h W_h \bar Y_{U_h}, \qquad W_h = N_h/67,$$
 
 the mean human score over the actual v1 items $U_h$. This is design-based: the only
-randomness is which items got rated, and `design.py` shows that inside each bucket that
+randomness is which items got rated, and `data/README.md` shows that inside each bucket that
 was a simple random sample without replacement (SRSWOR) of known size. So nothing is
 assumed about the items. The price is that the answer only covers those 67 items. Since
 I rated 50 of 67, most of the uncertainty is already gone, and two buckets

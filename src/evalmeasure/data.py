@@ -1,5 +1,3 @@
-"""Load the response table that everything else works from. See data/README.md."""
-
 from __future__ import annotations
 
 import csv

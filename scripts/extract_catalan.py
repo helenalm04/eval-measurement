@@ -1,7 +1,3 @@
-"""Build the files in data/ from my Catalan harness's raw output.
-
-The harness isn't public yet, so this is here to show how the data was made."""
-
 from __future__ import annotations
 
 import csv

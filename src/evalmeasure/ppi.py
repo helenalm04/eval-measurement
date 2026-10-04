@@ -1,8 +1,3 @@
-"""Prediction-powered inference (PPI) for a system's mean human score.
-
-The harness is precise but biased, my ratings are unbiased but few. PPI uses the
-harness on every item and corrects it with the ratings. Derivations in docs/ppi.md."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
