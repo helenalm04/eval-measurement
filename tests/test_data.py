@@ -18,7 +18,7 @@ def test_only_my_six_systems_are_rated():
     d = load()
     rated = {d.systems[s] for s in np.unique(d.system_idx[d.rated])}
     assert rated == set(RATED_SYSTEMS)
-    assert d.rated.sum() == 300
+    assert d.rated.sum() == 350
 
 
 def test_rating_scale():

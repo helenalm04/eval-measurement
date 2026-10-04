@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,13 +27,15 @@ SCORERS = (
     "non_empty",
 )
 
-# The six systems I rated, weakest to strongest by my ratings.
+# The systems I rated, weakest to strongest by my ratings. I rated gpt-oss-20b later,
+# after predicting its score, so its ratings live in their own file.
 RATED_SYSTEMS = (
     "base05-zeroshot",
     "sft05-all",
     "base-fewshot",
     "sala-mixed",
     "salamandra-2b",
+    "gpt-oss-20b",
     "gpt-oss-120b",
 )
 
@@ -100,12 +103,27 @@ def _float(cell: str) -> float:
     return float(cell) if cell != "" else np.nan
 
 
+def _later_ratings(folder: Path) -> dict[tuple[str, str], float]:
+    """Ratings from data/ratings_<system>.json files, keyed by (system, item)."""
+    out = {}
+    for f in sorted(folder.glob("ratings_*.json")):
+        r = json.loads(f.read_text())
+        out.update({(r["system"], item): float(v) for item, v in r["final"].items()})
+    return out
+
+
+def _rating(row: dict[str, str], extra: dict[tuple[str, str], float]) -> float:
+    return extra.get((row["system"], row["item"]), _float(row["human"]))
+
+
 def load(path: str | Path = DEFAULT_PATH) -> Responses:
     """Read the CSV into a Responses."""
     with Path(path).open(newline="") as f:
         rows = list(csv.DictReader(f))
     if not rows:
         raise ValueError(f"{path} is empty")
+
+    extra = _later_ratings(Path(path).parent)
 
     # Sorting means a system or item gets the same code every time I load the file.
     systems = tuple(sorted({r["system"] for r in rows}))
@@ -121,7 +139,7 @@ def load(path: str | Path = DEFAULT_PATH) -> Responses:
         item_idx=np.array([i_code[r["item"]] for r in rows], dtype=np.int64),
         bucket=np.array([r["bucket"] for r in rows], dtype=np.str_),
         in_v1=np.array([r["in_v1"] == "1" for r in rows], dtype=np.bool_),
-        human=np.array([_float(r["human"]) for r in rows], dtype=np.float64),
+        human=np.array([_rating(r, extra) for r in rows], dtype=np.float64),
         harness=np.array([float(r["harness"]) for r in rows], dtype=np.float64),
         harness_ungated=np.array([float(r["harness_ungated"]) for r in rows], dtype=np.float64),
         scores=np.array([[_float(r[s]) for s in SCORERS] for r in rows], dtype=np.float64),

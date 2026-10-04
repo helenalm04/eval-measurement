@@ -42,6 +42,8 @@ LOSO_DRAWS = 1000
 MODELS: tuple[Content, ...] = ("none", "linked")
 LABEL = {"none": "one factor", "linked": "with content"}
 RIDGE_ALPHA = 10.0  # the same ridge as the PPI cross-fit
+# Rated systems shown in the information table: the weakest, a middle one, the two strongest.
+SHOWN = (0, 3, -2, -1)
 
 BLUE, ORANGE, AQUA, YELLOW, GREY = "#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#8a8984"
 INK, MUTED = "#0b0b0b", "#52514e"
@@ -307,7 +309,7 @@ def leaderboard(posts: dict[Content, Posterior], d: Responses) -> list[str]:
     lines.append("")
 
     lines += [
-        "In-sample check on the six rated systems, all on their 50 rated items. The model",
+        "In-sample check on the rated systems, all on their 50 rated items. The model",
         "columns predict the mean of my ratings there.",
         "",
         "| system | harness | mine | " + " | ".join(f"model, {LABEL[c]}" for c in posts) + " |",
@@ -336,9 +338,9 @@ def loso(results: dict[tuple[Content, str], Posterior], d: Responses) -> list[st
         "",
         "- harness: the harness mean on those items, x 100;",
         "- isotonic: an increasing map from harness score to my rating, fitted on the",
-        "  other five systems' 250 ratings;",
+        "  other rated systems' ratings;",
         f"- ridge: the PPI cross-fit predictor (ridge, alpha = {RIDGE_ALPHA:g}, on scorer",
-        "  features), fitted on the other five systems.",
+        "  features), fitted on the other rated systems.",
         "",
         "PPI itself can't take part: it needs ratings of the system it estimates.",
         "",
@@ -382,7 +384,7 @@ def loso(results: dict[tuple[Content, str], Posterior], d: Responses) -> list[st
     for k, e in errors.items():
         arr = np.array(e)
         name = f"model, {LABEL[k]}" if k in LABEL else k
-        cov = f"{covered[k]} of 6" if k in covered else "-"
+        cov = f"{covered[k]} of {len(RATED_SYSTEMS)}" if k in covered else "-"
         wid = f"{np.mean(widths[k]):.1f}" if k in widths else "-"
         lines.append(
             f"| {name} | {np.abs(arr).mean():.1f} | {np.abs(arr).max():.1f} "
@@ -464,7 +466,7 @@ def information(post: Posterior, d: Responses) -> list[str]:
         ax.set_ylabel("Fisher information")
     fig.suptitle(
         "What one reading of each scorer says about q (median and 90% band). Dashed: one of my\n"
-        "ratings at its best. Ticks: system means (dark: the six I rated; gpt-oss-120b is the "
+        "ratings at its best. Ticks: system means (dark: the ones I rated; gpt-oss-120b is the "
         "right-most).",
         x=0.01,
         ha="left",
@@ -479,14 +481,14 @@ def information(post: Posterior, d: Responses) -> list[str]:
         "## Where each scorer is informative",
         "",
         "Fisher information about q in one reading of each scorer (posterior median),",
-        "at the mean q of three rated systems. q is centred at the mean response; one unit",
+        "at the mean q of four rated systems. q is centred at the mean response; one unit",
         "of q is one sd of my rating noise. For comparison, one of my ratings carries at",
         f"most {np.median(best_rating):.2f}.",
         "",
-        "| scorer | " + " | ".join(RATED_SYSTEMS[i] for i in (0, 3, 5)) + " |",
-        "|---|---|---|---|",
+        "| scorer | " + " | ".join(RATED_SYSTEMS[i] for i in SHOWN) + " |",
+        "|---|" + "---|" * len(SHOWN),
     ]
-    picks = [md.systems.index(RATED_SYSTEMS[i]) for i in (0, 3, 5)]
+    picks = [md.systems.index(RATED_SYSTEMS[i]) for i in SHOWN]
     for k in range(k_n + 1):
         name = md.scorers[k] if k < k_n else "all scorers, average response"
         x = info[:, k] if k < k_n else total
@@ -601,12 +603,13 @@ def ppc(posts: dict[Content, Posterior], d: Responses) -> list[str]:
         lines.append(f"| {s} | {obs_harness[j]:.1f} | " + " | ".join(cells) + " |")
     lines.append("")
 
-    fig = plt.figure(figsize=(11, 6.5))
-    gs = fig.add_gridspec(2, 6, height_ratios=[1.1, 1])
+    n_rated = len(RATED_SYSTEMS)
+    fig = plt.figure(figsize=(12, 6.5))
+    gs = fig.add_gridspec(2, 2 * n_rated, height_ratios=[1.1, 1])
     for col, (name, obs, key) in enumerate(
         [("share at 0", obs_floor, "floor"), ("share at 1", obs_ceil, "ceil")]
     ):
-        ax = fig.add_subplot(gs[0, 3 * col : 3 * col + 3])
+        ax = fig.add_subplot(gs[0, n_rated * col : n_rated * (col + 1)])
         ypos = np.arange(k_n)
         for off, c, colour in ((-0.15, "none", GREY), (0.15, "linked", BLUE)):
             lo, hi = band(rep[c][key])
@@ -619,7 +622,7 @@ def ppc(posts: dict[Content, Posterior], d: Responses) -> list[str]:
         if col == 1:
             ax.legend(fontsize=7, loc="upper left")
     for i, s in enumerate(RATED_SYSTEMS):
-        ax = fig.add_subplot(gs[1, i])
+        ax = fig.add_subplot(gs[1, 2 * i : 2 * i + 2])
         cats = np.arange(1, N_CATEGORIES + 1)
         for off, c, colour in ((-0.15, "none", GREY), (0.15, "linked", BLUE)):
             lo, hi = band(rep[c][s])

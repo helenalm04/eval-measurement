@@ -114,9 +114,9 @@ def test_prepare_fills_one_sided_scorers_and_hides_ratings():
     k = d.scorers.index("no_loop")
     seen = (~np.isnan(d.scores[:, k])).sum()
     assert (md.obs_k == k).sum() > seen
-    assert md.rated.sum() == 300
+    assert md.rated.sum() == 350
     hidden = prepare(d, hide=("gpt-oss-120b",))
-    assert hidden.rated.sum() == 250
+    assert hidden.rated.sum() == 300
     # binary scorers never have a value in between
     assert not np.any(md.binary[md.obs_k] & (md.obs_status == INSIDE))
 

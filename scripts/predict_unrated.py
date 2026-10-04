@@ -56,6 +56,10 @@ def isotonic(x: Array, y: Array) -> tuple[Array, Array]:
 
 
 def main() -> None:
+    # The file is a record of what I predicted before rating gpt-oss-20b, so I never
+    # overwrite it. Rerunning now would also use the gpt-oss-20b ratings.
+    if RESULTS.exists():
+        raise SystemExit(f"{RESULTS} already exists and is a record, not overwriting it")
     d = load()
     y = rating_to_100(d.human)
     x = ppi.features(d)

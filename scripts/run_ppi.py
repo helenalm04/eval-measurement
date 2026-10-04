@@ -376,8 +376,10 @@ def width_vs_n(s: Setup, rng: np.random.Generator) -> tuple[list[str], dict[str,
     lines.append("")
 
     style()
-    fig, axes = plt.subplots(2, 3, figsize=(9, 5.2), sharex=True)
-    for ax, sys in zip(axes.flat, RATED_SYSTEMS, strict=True):
+    fig, axes = plt.subplots(2, 4, figsize=(11, 5.2), sharex=True)
+    for ax in axes.flat[len(RATED_SYSTEMS) :]:
+        ax.axis("off")
+    for ax, sys in zip(axes.flat[: len(RATED_SYSTEMS)], RATED_SYSTEMS, strict=True):
         for key, colour, label in (
             ("c", BLUE, "classical"),
             ("pp", ORANGE, "PPI++ (harness)"),
@@ -432,7 +434,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
     v3_count = {b: int((first & (s.d.bucket == b)).sum()) for b in buckets}
     w3 = {b: v3_count[b] / int(first.sum()) for b in buckets}
     # row_of[j, item] is the row in r holding system j's answer to that item, so a
-    # drawn item can be looked up for all six systems at once.
+    # drawn item can be looked up for all rated systems at once.
     row_of = np.full((len(RATED_SYSTEMS), len(s.d.items)), -1)
     for j, sys in enumerate(RATED_SYSTEMS):
         in_sys = r.system_mask(sys)
@@ -557,7 +559,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
         ax.set_xlim(-0.02, 1.02)
         ax.grid(axis="y", visible=False)
     axes[0].set_yticks(ypos, METHODS)
-    fig.suptitle("Coverage (dots: the six systems, bar: their average)", color=INK)
+    fig.suptitle("Coverage (dots: the rated systems, bar: their average)", color=INK)
     fig.tight_layout()
     fig.savefig(FIGURES / "ppi_coverage.png")
     plt.close(fig)
@@ -637,7 +639,7 @@ def main() -> None:
         "Written by `scripts/run_ppi.py`; don't edit by hand. Everything is on the 0-100",
         "human scale (rating 1 = 0, 5 = 100; harness x 100). Methods are in `docs/ppi.md`.",
         f"Cross-fit predictor: ridge (alpha = {ALPHA:g}) on scorer features, {FOLDS} folds",
-        "split by item, fitted on all six rated systems together.",
+        f"split by item, fitted on all {len(RATED_SYSTEMS)} rated systems together.",
         "",
     ]
     lines += predictor_table(s)
