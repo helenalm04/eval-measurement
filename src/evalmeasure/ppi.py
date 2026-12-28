@@ -111,7 +111,7 @@ def _point(s: Sample, lam: float) -> float:
         if s.finite:
             target_f = float(np.concatenate([fl, fu]).mean())
         else:
-            # With nothing unrated in the bucket the correction is just zero.
+            # With nothing unrated in the bucket the correction is zero.
             target_f = float(fu.mean()) if len(fu) else float(fl.mean())
         total += w * (float(y.mean()) + lam * (target_f - float(fl.mean())))
     return total
@@ -139,7 +139,7 @@ def ppi_plus_plus(s: Sample) -> Estimate:
 
 
 def naive(s: Sample) -> Estimate:
-    """Mean of f over the target items, ignoring my ratings. Biased on purpose."""
+    """Mean of f over the target items, ignoring my ratings. Biased; I include it for comparison."""
     est = var = 0.0
     for w, _, fl, fu in _buckets(s):
         f_all = np.concatenate([fl, fu])

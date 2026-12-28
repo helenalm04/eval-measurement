@@ -11,6 +11,7 @@ from evalmeasure.model import (
     INSIDE,
     Priors,
     Sampler,
+    correlation,
     expected_rating,
     fit,
     prepare,
@@ -135,7 +136,10 @@ def test_scores_matrix_round_trip():
 
 def _small_sampler(content="linked", seed=0):
     rng = np.random.default_rng(seed)
-    md = toy_design(rng, n_systems=4, n_items=6, rated_systems=2, rated_items=4)
+    # the gp model needs related systems on both sides: rated ones that share a family,
+    # and unrated copies of rated ones (see toy_design)
+    n_sys, n_rated = (8, 4) if content == "gp" else (4, 2)
+    md = toy_design(rng, n_systems=n_sys, n_items=6, rated_systems=n_rated, rated_items=4)
     truth = _hand_truth(md, rng)
     md = simulate(md, truth, rng)
     smp = Sampler.start(md, Priors(), rng, content)
@@ -185,9 +189,14 @@ def log_joint(smp):
     if smp.content != "none":
         has = smp.has_ratings
         link = s.mu_zeta + s.rho * s.theta[has]
-        out += norm(s.zeta[has], link, np.sqrt(s.tau2_zeta)).sum() + ig(s.tau2_zeta, p.tau_zeta)
-        if smp.content == "linked":
-            out += norm(s.mu_zeta, 0, p.mu_zeta_sd) + norm(s.rho, 0, p.rho_sd)
+        if smp.content == "gp":
+            cov = s.tau2_zeta * correlation(d.family[has], d.log_size[has], s.eps, s.ell)
+            out += stats.multivariate_normal.logpdf(s.zeta[has], link, cov)
+            out += stats.beta.logpdf(s.eps, *p.eps) + stats.lognorm.logpdf(s.ell, p.log_ell_sd)
+        else:
+            out += norm(s.zeta[has], link, np.sqrt(s.tau2_zeta)).sum()
+        out += ig(s.tau2_zeta, p.tau_zeta)
+        out += norm(s.mu_zeta, 0, p.mu_zeta_sd) + norm(s.rho, 0, p.rho_sd)
     r = smp.rated_idx
     out += norm(s.ystar[r], s.q[r] + s.zeta[d.system_idx[r]], 1.0).sum()
     out += norm(s.log_gap, 0, p.log_gap_sd).sum()
@@ -254,7 +263,7 @@ def test_theta_with_q_integrated_out_matches_linear_algebra():
     assert np.isclose(num[j], lin_marg)
 
 
-@pytest.mark.parametrize("content", ["none", "linked"])
+@pytest.mark.parametrize("content", ["none", "linked", "gp"])
 def test_shift_moves_have_the_right_gaussian_conditional(content):
     smp = _small_sampler(content)
     base = log_joint(smp)
@@ -270,7 +279,7 @@ def test_shift_moves_have_the_right_gaussian_conditional(content):
             assert np.isclose(log_joint(moved) - base, -0.5 * prec * c**2 + num * c, atol=1e-8)
 
 
-@pytest.mark.parametrize("content", ["none", "linked"])
+@pytest.mark.parametrize("content", ["none", "linked", "gp"])
 def test_stretch_density_matches_the_joint(content):
     smp = _small_sampler(content)
     s, d = smp.s, smp.d
@@ -278,7 +287,7 @@ def test_stretch_density_matches_the_joint(content):
     # coordinates multiplied by g: q, theta, mu_theta, beta, m; variances by g^2;
     # every lam (and rho, if it's a parameter) divided by g
     power = d.n + len(d.systems) + 1 + len(d.items) + len(d.buckets) + 2 * 3 - len(d.scorers)
-    if content == "linked":
+    if content != "none":
         power -= 1
     for h in [-0.2, 0.05, 0.3]:
         moved = copy.deepcopy(smp)
@@ -421,13 +430,14 @@ def test_sampler_recovers_simulated_parameters():
     assert max(rhat(post.draws["lam"][..., j]) for j in range(len(md.scorers))) < 1.1
 
 
-def test_fit_is_reproducible():
+@pytest.mark.parametrize("content", ["linked", "gp"])
+def test_fit_is_reproducible(content):
     rng = np.random.default_rng(12)
     md = toy_design(rng)
     md = simulate(md, _hand_truth(md, rng), rng)
-    one = fit(md, chains=2, warmup=20, draws=30, seed=5)
-    two = fit(md, chains=2, warmup=20, draws=30, seed=5)
-    other = fit(md, chains=2, warmup=20, draws=30, seed=6)
+    one = fit(md, chains=2, warmup=20, draws=30, seed=5, content=content)
+    two = fit(md, chains=2, warmup=20, draws=30, seed=5, content=content)
+    other = fit(md, chains=2, warmup=20, draws=30, seed=6, content=content)
     assert np.array_equal(one.draws["theta"], two.draws["theta"])
     assert np.array_equal(one.q, two.q)
     assert not np.array_equal(one.draws["theta"], other.draws["theta"])
@@ -479,3 +489,158 @@ def test_sigma_with_q_integrated_out_matches_a_grid():
     want = log_marginal(np.exp(h1)) - log_marginal(np.exp(h2))
     got = smp.sigma_log_target(h1, precision, total) - smp.sigma_log_target(h2, precision, total)
     assert np.isclose(got, want, atol=1e-4)
+
+
+# The "gp" model: a kernel over systems for zeta
+
+
+def test_kernel_over_systems():
+    family = np.array([0, 0, 0, 1])
+    log_size = np.array([0.0, 0.0, 1.0, 0.0])
+    c = correlation(family, log_size, 0.3, 2.0)
+    assert np.allclose(np.diag(c), 1.0)
+    assert np.isclose(c[0, 1], 0.7)  # two variants of one base model
+    assert np.isclose(c[0, 2], 0.7 * np.exp(-0.5 * (1.0 / 2.0) ** 2))  # same family, e times bigger
+    assert c[0, 3] == 0.0 and c[2, 3] == 0.0  # another family
+    assert np.linalg.eigvalsh(c).min() > 0
+    assert np.allclose(correlation(family, log_size, 1.0, 2.0), np.eye(4))
+
+
+def _check_quadratic(smp, get, put, big, lin):
+    """The joint density, as a function of one block x, should be -x'Px/2 + b'x + const."""
+    rng = np.random.default_rng(3)
+    base = log_joint(smp)
+    x0 = get(smp)
+    for _ in range(3):
+        delta = 0.3 * rng.standard_normal(len(x0))
+        moved = copy.deepcopy(smp)
+        put(moved, x0 + delta)
+        got = -0.5 * delta @ big @ delta - x0 @ big @ delta + lin @ delta
+        assert np.isclose(got, log_joint(moved) - base, atol=1e-8)
+
+
+def test_gp_zeta_and_link_blocks_are_the_right_gaussians():
+    smp = _small_sampler("gp")
+    r = smp.rated_sys
+
+    def put_zeta(m, x):
+        m.s.zeta[r] = x
+
+    def put_link(m, x):
+        m.s.mu_zeta, m.s.rho = x
+
+    _check_quadratic(smp, lambda m: m.s.zeta[r].copy(), put_zeta, *smp.zeta_block())
+    link = (lambda m: np.array([m.s.mu_zeta, m.s.rho]), put_link)
+    _check_quadratic(smp, *link, *smp.link_block())
+
+
+def test_gp_theta_with_q_integrated_out_matches_linear_algebra():
+    smp = _small_sampler("gp")
+    s, d = smp.s, smp.d
+    precision, total = smp.measurements()
+    got_big, got_lin = smp.theta_block(*smp.theta_conditional(precision, total))
+    # Joint Gaussian in (theta_R, every q_r of those systems): build its precision matrix
+    # and linear term, with the zeta prior coupling the thetas, then integrate the q's out.
+    rated = smp.rated_sys
+    rows = [np.flatnonzero(d.system_idx == j) for j in rated]
+    n_r, n_q = len(rated), sum(len(x) for x in rows)
+    big = np.zeros((n_r + n_q, n_r + n_q))
+    lin = np.zeros(n_r + n_q)
+    kinv = np.linalg.inv(
+        s.tau2_zeta * correlation(d.family[rated], d.log_size[rated], s.eps, s.ell)
+    )
+    big[:n_r, :n_r] = np.eye(n_r) / s.tau2_theta + s.rho**2 * kinv
+    lin[:n_r] = s.mu_theta / s.tau2_theta + s.rho * kinv @ (s.zeta[rated] - s.mu_zeta)
+    t = n_r
+    for a, these in enumerate(rows):
+        for row in these:
+            beta = s.beta[d.item_idx[row]]
+            big[a, a] += 1 / s.sigma2
+            big[t, t] += 1 / s.sigma2 + precision[row]
+            big[a, t] = big[t, a] = -1 / s.sigma2
+            lin[a] -= beta / s.sigma2
+            lin[t] += beta / s.sigma2 + total[row]
+            t += 1
+    off, rest = big[:n_r, n_r:], big[n_r:, n_r:]
+    assert np.allclose(got_big, big[:n_r, :n_r] - off @ np.linalg.solve(rest, off.T))
+    assert np.allclose(got_lin, lin[:n_r] - off @ np.linalg.solve(rest, lin[n_r:]))
+
+
+def test_gp_with_eps_one_is_the_linked_model():
+    smp = _small_sampler("gp")
+    s = smp.s
+    s.eps = 1.0
+    r = smp.rated_sys
+    big, lin = smp.zeta_block()
+    resid = s.ystar[smp.rated_idx] - s.q[smp.rated_idx]
+    # the linked model's update_content, written per system
+    prec = 1 / s.tau2_zeta + smp.rated_per_sys[r]
+    num = (s.mu_zeta + s.rho * s.theta[r]) / s.tau2_zeta
+    num = num + np.bincount(smp.sys_rated, resid, minlength=smp.n_sys)[r]
+    assert np.allclose(big, np.diag(prec))
+    assert np.allclose(lin, num)
+
+
+def test_gp_kernel_step_integrates_tau_out():
+    smp = _small_sampler("gp")
+    s, d, p = smp.s, smp.d, smp.p
+    r = smp.rated_sys
+    resid = s.zeta[r] - s.mu_zeta - s.rho * s.theta[r]
+    grid = np.linspace(np.log(1e-4), np.log(1e4), 8001)  # log tau^2
+
+    def want(u):
+        # every term of the joint density with tau^2, eps or ell in it, tau^2 integrated
+        # out on a grid, plus the Jacobian of (eps, ell) -> (logit eps, log ell)
+        eps, ell = 1 / (1 + np.exp(-u[0])), np.exp(u[1])
+        corr = correlation(d.family[r], d.log_size[r], eps, ell)
+        logp = np.array(
+            [
+                stats.multivariate_normal.logpdf(resid, np.zeros(len(r)), np.exp(h) * corr)
+                for h in grid
+            ]
+        )
+        logp += stats.invgamma.logpdf(np.exp(grid), p.tau_zeta[0], scale=p.tau_zeta[1]) + grid
+        top = logp.max()
+        out = top + np.log(np.trapezoid(np.exp(logp - top), grid))
+        out += stats.beta.logpdf(eps, *p.eps) + stats.lognorm.logpdf(ell, p.log_ell_sd)
+        return out + np.log(eps * (1 - eps)) + np.log(ell)
+
+    u1, u2 = np.array([-1.0, 0.3]), np.array([0.8, -0.5])
+    got = smp.kernel_log_target(u1, resid) - smp.kernel_log_target(u2, resid)
+    assert np.isclose(got, want(u1) - want(u2), atol=1e-4)
+
+
+def test_gp_tau_conditional_matches_the_joint():
+    smp = _small_sampler("gp")
+    s = smp.s
+    r = smp.rated_sys
+    shape, rate = smp.tau_zeta_conditional(s.zeta[r] - s.mu_zeta - s.rho * s.theta[r])
+    base = log_joint(smp)
+    for v in [0.05, 0.3, 2.0]:
+        moved = copy.deepcopy(smp)
+        moved.s.tau2_zeta = v
+        want = log_joint(moved) - base
+        got = stats.invgamma.logpdf(v, shape, scale=rate) - stats.invgamma.logpdf(
+            s.tau2_zeta, shape, scale=rate
+        )
+        assert np.isclose(got, want, atol=1e-8)
+
+
+def test_gp_unrated_zeta_is_the_gaussian_conditional():
+    smp = _small_sampler("gp")
+    s, d = smp.s, smp.d
+    mean, cov = smp.unrated_conditional()
+    # condition the joint N(m, K) over all systems through its precision matrix instead
+    k = s.tau2_zeta * correlation(d.family, d.log_size, s.eps, s.ell)
+    prec = np.linalg.inv(k)
+    m = s.mu_zeta + s.rho * s.theta
+    u, r = smp.unrated_sys, smp.rated_sys
+    want_cov = np.linalg.inv(prec[np.ix_(u, u)])
+    want_mean = m[u] - want_cov @ prec[np.ix_(u, r)] @ (s.zeta[r] - m[r])
+    assert np.allclose(cov, want_cov)
+    assert np.allclose(mean, want_mean)
+    # system 7 is an unrated copy of the rated system 1, so rating 1 tells me about it;
+    # systems 4 and 5 are a family with nothing rated, so they keep their prior spread
+    var = dict(zip(u.tolist(), np.diag(cov), strict=True))
+    assert var[7] < k[7, 7] - 1e-6
+    assert np.isclose(var[4], k[4, 4]) and np.isclose(var[5], k[5, 5])

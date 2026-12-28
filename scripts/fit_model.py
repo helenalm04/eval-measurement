@@ -140,6 +140,9 @@ def diagnostics(post: Posterior) -> list[str]:
                 np.stack([post.draws[n] for n in ("rho", "mu_zeta", "tau_zeta")], axis=-1),
             )
         )
+    if post.content == "gp":
+        groups.append(("eps, ell (kernel)", np.stack([post.draws["eps"], post.draws["ell"]], -1)))
+        groups.append(("zeta (unrated systems)", post.draws["zeta"][..., ~rated]))
     lines = [
         "| parameters | how many | max R-hat | min bulk ESS | min tail ESS |",
         "|---|---|---|---|---|",

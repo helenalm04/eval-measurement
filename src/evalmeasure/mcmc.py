@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import scipy.linalg
 from numpy.typing import ArrayLike, NDArray
 from scipy.special import log_ndtr, ndtri, ndtri_exp
 from scipy.stats import rankdata
@@ -48,6 +49,20 @@ def log_diff_ndtr(a: ArrayLike, b: ArrayLike) -> NDArray[np.float64]:
     log_hi = log_ndtr(hi)
     with np.errstate(divide="ignore"):
         out: NDArray[np.float64] = log_hi + np.log1p(-np.exp(log_ndtr(lo) - log_hi))
+    return out
+
+
+def gaussian_from_precision(
+    rng: np.random.Generator, precision: NDArray[np.float64], linear: NDArray[np.float64]
+) -> NDArray[np.float64]:
+    """Draw x with density proportional to exp(-x'Px/2 + b'x), i.e. N(P^{-1} b, P^{-1}).
+
+    With P = L L', the mean solves two triangular systems and L'^{-1} z has covariance
+    P^{-1}, so nothing gets inverted."""
+    chol = np.linalg.cholesky(precision)
+    mean = scipy.linalg.cho_solve((chol, True), linear)
+    z = rng.standard_normal(len(linear))
+    out: NDArray[np.float64] = mean + scipy.linalg.solve_triangular(chol.T, z, lower=False)
     return out
 
 

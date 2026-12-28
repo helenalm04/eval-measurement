@@ -13,7 +13,7 @@ RESULT_DIRS = ("results-v3", "results-v3-05b")
 EVAL_VERSION = "catalan_eval_v3@61c6d58fe327"
 
 # I leave out the LLM judge columns. The judge was never switched on, so they always
-# abstain and carry nothing.
+# abstain.
 SCORERS = (
     "language",
     "lexical_purity",

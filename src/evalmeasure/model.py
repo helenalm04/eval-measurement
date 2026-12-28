@@ -5,11 +5,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
+import scipy.linalg
 from numpy.typing import NDArray
 from scipy.special import log_ndtr, ndtr
 
-from evalmeasure.data import Responses, rating_to_100
-from evalmeasure.mcmc import log_diff_ndtr, truncnorm
+from evalmeasure.data import SYSTEM_INFO, Responses, rating_to_100
+from evalmeasure.mcmc import gaussian_from_precision, log_diff_ndtr, truncnorm
 
 # Pass/fail scorers get a probit instead of a Tobit. Anything under 1 counts as a fail.
 # no_loop is here because its only other values are 0.2 and 0.6 (a count of repeats).
@@ -24,7 +25,8 @@ FLOOR, CEILING, INSIDE = 0, 1, 2
 N_CATEGORIES = 5
 
 # "none": my rating sees only q. "linked": it also sees a per-system content term zeta.
-Content = Literal["none", "linked"]
+# "gp": the same, but zeta is correlated across related systems (docs/gp.md).
+Content = Literal["none", "linked", "gp"]
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,8 @@ class ModelData:
     obs_x: NDArray[np.float64]  # the value, only used when status is INSIDE
     obs_status: NDArray[np.int64]
     focus: NDArray[np.bool_]  # per item: the 50 items I rated, used for summaries
+    family: NDArray[np.int64]  # per system, for the kernel in the "gp" model
+    log_size: NDArray[np.float64]  # per system: log of billions of parameters
 
     @property
     def n(self) -> int:
@@ -102,6 +106,7 @@ def prepare(
     bucket_of = data.item_bucket()
     focus = np.zeros(len(data.items), dtype=bool)
     focus[data.item_idx[data.rated]] = True
+    families = sorted({SYSTEM_INFO[s][0] for s in data.systems})
 
     return ModelData(
         systems=data.systems,
@@ -118,6 +123,8 @@ def prepare(
         obs_x=np.where(status == INSIDE, x, np.nan),
         obs_status=status.astype(np.int64),
         focus=focus,
+        family=np.array([families.index(SYSTEM_INFO[s][0]) for s in data.systems], dtype=np.int64),
+        log_size=np.log([SYSTEM_INFO[s][1] for s in data.systems]),
     )
 
 
@@ -138,6 +145,10 @@ class Priors:
     a_sd: float = 2.0
     lam_sd: float = 1.0  # lambda ~ N(0, lam_sd^2) cut to lambda > 0
     psi: tuple[float, float] = (2.0, 0.1)
+    # The "gp" kernel: eps ~ Beta(eps), the share of zeta's variance a system doesn't share
+    # with its own base model; log(ell) ~ N(0, log_ell_sd^2), the length-scale in log size.
+    eps: tuple[float, float] = (1.0, 1.0)
+    log_ell_sd: float = 0.5
 
 
 @dataclass
@@ -165,12 +176,30 @@ class State:
     cut_step: float = 0.3  # proposal sds, tuned during warm-up only
     scale_step: float = 0.05
     sigma_step: float = 0.1
+    eps: float = 0.5  # the "gp" kernel; unused otherwise
+    ell: float = 1.0
+    kernel_step: float = 0.5
     accepted: int = 0
     proposed: int = 0
 
     @property
     def cut(self) -> NDArray[np.float64]:
         return cutpoints(self.log_gap)
+
+
+def correlation(
+    family: NDArray[np.int64], log_size: NDArray[np.float64], eps: float, ell: float
+) -> NDArray[np.float64]:
+    """Prior correlation of zeta between systems in the "gp" model.
+
+    eps [s = s'] + (1 - eps) [same family] exp(-(log size_s - log size_s')^2 / (2 ell^2)).
+    So variants of one base model (same family, same size) have correlation 1 - eps, and
+    within a family it falls off with the size ratio. eps = 1 is the "linked" model."""
+    same = family[:, None] == family[None, :]
+    gap = log_size[:, None] - log_size[None, :]
+    shared = np.where(same, np.exp(-0.5 * (gap / ell) ** 2), 0.0)
+    out: NDArray[np.float64] = (1.0 - eps) * shared + eps * np.eye(len(family))
+    return out
 
 
 def cutpoints(log_gap: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -245,6 +274,8 @@ class Sampler:
         self.items_per_bucket = np.bincount(data.item_bucket, minlength=self.n_buckets)
         self.rated_per_sys = np.bincount(self.sys_rated, minlength=self.n_sys)
         self.has_ratings = self.rated_per_sys > 0
+        self.rated_sys = np.flatnonzero(self.has_ratings)
+        self.unrated_sys = np.flatnonzero(~self.has_ratings)
 
     @classmethod
     def start(
@@ -281,6 +312,10 @@ class Sampler:
             scorer_step=np.full(k, 0.5),
             scorer_cov=np.tile(0.01 * np.eye(3), (k, 1, 1)),
         )
+        if content == "gp":
+            # drawn only here, so the other models keep their random streams
+            state.eps = float(rng.uniform(0.2, 0.8))
+            state.ell = float(np.exp(rng.normal(0.0, 0.3)))
         sampler = cls(data, priors, rng, state, content)
         sampler.update_xstar()
         sampler.update_ystar()
@@ -358,11 +393,35 @@ class Sampler:
         num = s.mu_theta / s.tau2_theta + np.bincount(
             d.system_idx, wq - w * s.beta[d.item_idx], minlength=self.n_sys
         )
-        # a rated system's zeta_s ~ N(mu_zeta + rho theta_s, tau_zeta^2) involves theta_s too
-        has = self.has_ratings
-        prec = prec + np.where(has, s.rho**2 / s.tau2_zeta, 0.0)
-        num = num + np.where(has, s.rho * (s.zeta - s.mu_zeta) / s.tau2_zeta, 0.0)
+        # a rated system's zeta_s ~ N(mu_zeta + rho theta_s, tau_zeta^2) involves theta_s too.
+        # In the "gp" model that term couples the rated systems, see `theta_block`.
+        if self.content != "gp":
+            has = self.has_ratings
+            prec = prec + np.where(has, s.rho**2 / s.tau2_zeta, 0.0)
+            num = num + np.where(has, s.rho * (s.zeta - s.mu_zeta) / s.tau2_zeta, 0.0)
         return prec.astype(np.float64), num.astype(np.float64)
+
+    def zeta_prior_precision(self) -> NDArray[np.float64]:
+        """K^{-1} for the rated systems' zeta in the "gp" model, K = tau_zeta^2 C."""
+        s, d = self.s, self.d
+        r = self.rated_sys
+        corr = correlation(d.family[r], d.log_size[r], s.eps, s.ell)
+        out: NDArray[np.float64] = np.linalg.inv(corr) / s.tau2_zeta
+        return out
+
+    def theta_block(
+        self, prec: NDArray[np.float64], num: NDArray[np.float64]
+    ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Joint precision and linear term of the rated systems' theta in the "gp" model.
+
+        `prec`, `num` are from `theta_conditional`, which leaves the zeta prior out. That
+        prior, N(zeta_R; mu_zeta + rho theta_R, K), adds rho^2 K^{-1} to the precision and
+        rho K^{-1} (zeta_R - mu_zeta) to the linear term."""
+        s, r = self.s, self.rated_sys
+        kinv = self.zeta_prior_precision()
+        big = np.diag(prec[r]) + s.rho**2 * kinv
+        lin = num[r] + s.rho * kinv @ (s.zeta[r] - s.mu_zeta)
+        return big, lin
 
     def sigma_log_target(
         self, h: float, precision: NDArray[np.float64], total: NDArray[np.float64]
@@ -406,6 +465,8 @@ class Sampler:
 
         prec, num = self.theta_conditional(precision, total)
         s.theta = num / prec + rng.standard_normal(self.n_sys) / np.sqrt(prec)
+        if self.content == "gp" and len(self.rated_sys) > 0:
+            s.theta[self.rated_sys] = gaussian_from_precision(rng, *self.theta_block(prec, num))
 
         prec = 1.0 / s.tau2_beta + np.bincount(item, w, minlength=self.n_items).astype(np.float64)
         num = s.m[d.item_bucket] / s.tau2_beta + np.bincount(
@@ -447,11 +508,14 @@ class Sampler:
         mean = (prior_mean / s.sigma2 + total) / prec
         s.q = mean + self.rng.standard_normal(d.n) / np.sqrt(prec)
 
-    def update_content(self) -> None:
+    def update_content(self, adapt: bool = False) -> None:
         """zeta_s for the systems I rated, then mu_zeta, rho and tau_zeta.
 
         Unrated systems' zeta only gets drawn when recording, in `content_all`."""
         if self.content == "none":
+            return
+        if self.content == "gp":
+            self.update_content_gp(adapt)
             return
         s, p, rng = self.s, self.p, self.rng
         has = self.has_ratings
@@ -476,11 +540,116 @@ class Sampler:
         shape, rate = p.tau_zeta
         s.tau2_zeta = _inv_gamma(rng, shape + len(z) / 2, rate + 0.5 * float(dev @ dev))
 
+    def zeta_block(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Precision and linear term of the rated systems' zeta in the "gp" model.
+
+        The prior N(mu_zeta + rho theta_R, K) gives K^{-1} and K^{-1} (mu_zeta + rho theta_R);
+        each rating adds 1 to its system's precision and y* - q to its linear term."""
+        s, r = self.s, self.rated_sys
+        kinv = self.zeta_prior_precision()
+        resid = s.ystar[self.rated_idx] - s.q[self.rated_idx]
+        big = kinv + np.diag(self.rated_per_sys[r].astype(np.float64))
+        lin = kinv @ (s.mu_zeta + s.rho * s.theta[r])
+        lin = lin + np.bincount(self.sys_rated, resid, minlength=self.n_sys)[r]
+        return big, lin
+
+    def link_block(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Precision and linear term of (mu_zeta, rho): regression of zeta_R on (1, theta_R)
+        with correlated noise K, so generalised least squares."""
+        s, p, r = self.s, self.p, self.rated_sys
+        kinv = self.zeta_prior_precision()
+        x = np.column_stack([np.ones(len(r)), s.theta[r]])
+        big = np.diag([1.0 / p.mu_zeta_sd**2, 1.0 / p.rho_sd**2]) + x.T @ kinv @ x
+        lin = x.T @ kinv @ s.zeta[r]
+        return big, lin
+
+    def kernel_log_target(self, u: NDArray[np.float64], resid: NDArray[np.float64]) -> float:
+        """log p(u | zeta_R, mu_zeta, rho) with tau_zeta^2 integrated out, u = (logit eps, log ell).
+
+        With residuals e = zeta_R - mu_zeta - rho theta_R ~ N(0, tau^2 C) and tau^2 ~ IG(a, b),
+        integrating tau^2 out leaves |C|^{-1/2} (b + e'C^{-1}e / 2)^{-(a + n/2)}. The Beta
+        prior on eps times the Jacobian eps (1 - eps) of the logit is eps^a_e (1 - eps)^b_e."""
+        p, d, r = self.p, self.d, self.rated_sys
+        eps = 1.0 / (1.0 + np.exp(-u[0]))
+        if not 1e-8 < eps < 1.0 - 1e-12:
+            return -np.inf  # C is singular at eps = 0; the prior has no mass out here anyway
+        corr = correlation(d.family[r], d.log_size[r], float(eps), float(np.exp(u[1])))
+        chol = np.linalg.cholesky(corr)
+        w = scipy.linalg.solve_triangular(chol, resid, lower=True)
+        shape, rate = p.tau_zeta
+        lik = -float(np.sum(np.log(np.diag(chol)))) - (shape + len(r) / 2) * np.log(
+            rate + 0.5 * float(w @ w)
+        )
+        a_e, b_e = p.eps
+        prior = a_e * np.log(eps) + b_e * np.log1p(-eps) - 0.5 * (u[1] / p.log_ell_sd) ** 2
+        return float(lik + prior)
+
+    def update_content_gp(self, adapt: bool, n_steps: int = 2) -> None:
+        """zeta_R jointly, then (mu_zeta, rho), then the kernel with tau_zeta^2 integrated
+        out, then a fresh tau_zeta^2. Like 3.1, the collapsed step is followed straight away
+        by a draw of what it integrated out."""
+        s, rng, r = self.s, self.rng, self.rated_sys
+        if len(r) == 0:
+            return
+        zeta = np.zeros(self.n_sys)
+        zeta[r] = gaussian_from_precision(rng, *self.zeta_block())
+        s.zeta = zeta
+        s.mu_zeta, s.rho = (float(v) for v in gaussian_from_precision(rng, *self.link_block()))
+
+        resid = s.zeta[r] - s.mu_zeta - s.rho * s.theta[r]
+        u = np.array([np.log(s.eps / (1.0 - s.eps)), np.log(s.ell)])
+        current = self.kernel_log_target(u, resid)
+        for _ in range(n_steps):
+            prop = u + s.kernel_step * rng.standard_normal(2)
+            new = self.kernel_log_target(prop, resid)
+            accept_prob = float(np.exp(min(0.0, new - current)))
+            if rng.random() < accept_prob:
+                u, current = prop, new
+            if adapt:
+                s.kernel_step *= float(np.exp(0.05 * (accept_prob - 0.3)))
+        s.eps = float(1.0 / (1.0 + np.exp(-u[0])))
+        s.ell = float(np.exp(u[1]))
+        s.tau2_zeta = _inv_gamma(rng, *self.tau_zeta_conditional(resid))
+
+    def tau_zeta_conditional(self, resid: NDArray[np.float64]) -> tuple[float, float]:
+        """Inverse-gamma shape and rate of tau_zeta^2 given e = zeta_R - mu_zeta - rho theta_R
+        in the "gp" model: e ~ N(0, tau^2 C) gives IG(a + n/2, b + e'C^{-1}e / 2)."""
+        s, d, r = self.s, self.d, self.rated_sys
+        corr = correlation(d.family[r], d.log_size[r], s.eps, s.ell)
+        shape, rate = self.p.tau_zeta
+        return shape + len(r) / 2, rate + 0.5 * float(resid @ np.linalg.solve(corr, resid))
+
+    def unrated_conditional(self) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        """Mean and covariance of the unrated systems' zeta given the rated ones ("gp").
+
+        Kriging: with m = mu_zeta + rho theta and K = tau^2 C, zeta_U | zeta_R is normal with
+        mean m_U + K_UR K_RR^{-1} (zeta_R - m_R) and covariance K_UU - K_UR K_RR^{-1} K_RU."""
+        s, d = self.s, self.d
+        r, u = self.rated_sys, self.unrated_sys
+        k = s.tau2_zeta * correlation(d.family, d.log_size, s.eps, s.ell)
+        m = s.mu_zeta + s.rho * s.theta
+        if len(r) == 0:
+            return m[u], k[np.ix_(u, u)]
+        gain = np.linalg.solve(k[np.ix_(r, r)], k[np.ix_(r, u)]).T
+        mean = m[u] + gain @ (s.zeta[r] - m[r])
+        cov = k[np.ix_(u, u)] - gain @ k[np.ix_(r, u)]
+        return mean, cov
+
     def content_all(self) -> NDArray[np.float64]:
         """zeta for every system: the sampled value if I rated it, a fresh draw if not."""
         s = self.s
         if self.content == "none":
             return np.zeros(self.n_sys)
+        if self.content == "gp":
+            drawn = s.zeta.copy()
+            u = self.unrated_sys
+            if len(u) > 0:
+                mean, cov = self.unrated_conditional()
+                # two unrated variants of one base model are nearly the same draw when eps
+                # is small, so the covariance can be singular up to rounding
+                chol = np.linalg.cholesky(cov + 1e-10 * np.eye(len(u)))
+                drawn[u] = mean + chol @ self.rng.standard_normal(len(u))
+            return drawn
         new = (
             s.mu_zeta
             + s.rho * s.theta
@@ -600,7 +769,7 @@ class Sampler:
     def update_scorers_collapsed(self, adapt: bool, n_steps: int = 2) -> None:
         """Random-walk Metropolis on each scorer's (a, lam, psi), with x* integrated out.
 
-        Needed because the Gibbs update given x* crawls when most values are censored."""
+        Needed because the Gibbs update given x* mixes slowly when most values are censored."""
         s, d, rng = self.s, self.d, self.rng
         qbar = np.bincount(d.obs_k, s.q[d.obs_r], minlength=self.n_scorers) / np.maximum(
             self.n_per_scorer, 1.0
@@ -659,7 +828,9 @@ class Sampler:
         s.mu_zeta -= s.rho * c
 
     def shift_location(self) -> None:
-        """Move q up by c and each a_k down by lam_k c. The scorers can't tell, so c is cheap."""
+        """Move q up by c and each a_k down by lam_k c.
+
+        The scorers can't tell, so only the priors constrain c."""
         prec, num = self.location_conditional()
         self.apply_location(num / prec + self.rng.standard_normal() / np.sqrt(prec))
 
@@ -722,7 +893,7 @@ class Sampler:
             out += -2.0 * shape * h - rate / (g**2 * var)
         out -= 0.5 * float(s.lam @ s.lam) / (g**2 * p.lam_sd**2)
         out += (1 + self.n_buckets - self.n_scorers) * h
-        if self.content == "linked":
+        if self.content != "none":
             # rho is divided by g too, so that rho theta stays the same
             out -= 0.5 * (s.rho / g) ** 2 / p.rho_sd**2 + h
         return float(out)
@@ -750,7 +921,7 @@ class Sampler:
         self.update_sigma(precision, total, adapt)
         self.update_structure(precision, total)
         self.update_q(precision, total)
-        self.update_content()
+        self.update_content(adapt)
         self.shift_location()
         self.shift_content()
         self.stretch(adapt)
@@ -861,6 +1032,8 @@ def fit(
                 "score50": system_means(score[focus_rows], focus_sys, n_sys),
                 "rep50": system_means(rep, focus_sys, n_sys),
             }
+            if content == "gp":
+                row["eps"], row["ell"] = s.eps, s.ell
             for name, value in row.items():
                 rows.setdefault(name, []).append(np.array(value, dtype=np.float64))
             if t % q_every == 0:

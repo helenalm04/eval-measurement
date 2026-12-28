@@ -6,7 +6,7 @@ from evalmeasure.data import RATED_SYSTEMS, load
 
 
 def _population(rng, sizes=(40, 30, 30)):
-    """A small fake benchmark: 3 buckets, a biased prediction f that tracks y."""
+    """A small simulated benchmark: 3 buckets, a biased prediction f that tracks y."""
     strata, y, f = [], [], []
     for k, n in enumerate(sizes):
         yk = rng.normal(20 + 20 * k, 10, n)
@@ -157,7 +157,7 @@ def test_paired_difference():
     assert ppi.classical(diff).estimate == pytest.approx(
         ppi.classical(a).estimate - ppi.classical(b).estimate
     )
-    # Under the finite target the naive difference is exact, so it must subtract cleanly.
+    # Under the finite target the naive difference is exact, so it must subtract exactly.
     assert ppi.naive(diff).estimate == pytest.approx(ppi.naive(a).estimate - ppi.naive(b).estimate)
 
 

@@ -13,7 +13,15 @@ from scipy import stats
 
 from evalmeasure.data import load
 from evalmeasure.mcmc import ess_bulk, rhat
-from evalmeasure.model import ModelData, Posterior, Priors, expected_rating, fit, prepare
+from evalmeasure.model import (
+    Content,
+    ModelData,
+    Posterior,
+    Priors,
+    expected_rating,
+    fit,
+    prepare,
+)
 from evalmeasure.simulate import (
     Truth,
     draw_from_prior,
@@ -252,16 +260,63 @@ def _sbc_values(get: dict[str, Array]) -> Array:
     )
 
 
-def sbc_run(seed: int) -> tuple[NDArray[np.int64], float]:
+# For the gp model. In toy_design's 8 systems, 0-3 are rated, 7 is an unrated copy of
+# the rated 1 (same family and size), and 4 is in a family with nothing rated.
+SBC_GP_NAMES = [
+    "mu_theta",
+    "tau_theta",
+    "sigma",
+    "theta, rated system",
+    "theta, unrated system",
+    "gamma_2",
+    "lambda, Tobit scorer",
+    "rho",
+    "mu_zeta",
+    "tau_zeta",
+    "eps",
+    "ell",
+    "zeta, rated system",
+    "score, rated system",
+    "score, unrated copy of a rated one",
+    "score, unrated, no rated relative",
+]
+
+
+def _sbc_gp_values(get: dict[str, Array]) -> Array:
+    return np.column_stack(
+        [
+            get["mu_theta"],
+            get["tau_theta"],
+            get["sigma"],
+            get["theta"][:, 0],
+            get["theta"][:, -1],
+            get["cut"][:, 1],
+            get["lam"][:, 0],
+            get["rho"],
+            get["mu_zeta"],
+            get["tau_zeta"],
+            get["eps"],
+            get["ell"],
+            get["zeta"][:, 0],
+            get["score"][:, 0],
+            get["score"][:, 7],
+            get["score"][:, 4],
+        ]
+    )
+
+
+def sbc_run(job: tuple[Content, int]) -> tuple[NDArray[np.int64], float]:
     """One SBC replication: draw a truth from the prior, simulate, fit, rank the truth."""
+    content, seed = job
+    values = _sbc_gp_values if content == "gp" else _sbc_values
     rng = np.random.default_rng(seed)
     template = toy_design(rng)
     priors = Priors()
-    truth = draw_from_prior(template, priors, "linked", rng)
+    truth = draw_from_prior(template, priors, content, rng)
     data = simulate(template, truth, rng)
-    post = fit(data, chains=1, warmup=SBC_WARMUP, draws=SBC_DRAWS, seed=seed, content="linked")
+    post = fit(data, chains=1, warmup=SBC_WARMUP, draws=SBC_DRAWS, seed=seed, content=content)
     kept = {k: v[0, ::SBC_THIN] for k, v in post.draws.items()}
-    draws = _sbc_values(kept)
+    draws = values(kept)
     true_get = {
         "mu_theta": np.array([truth.mu_theta]),
         "tau_theta": np.array([truth.tau_theta]),
@@ -274,25 +329,46 @@ def sbc_run(seed: int) -> tuple[NDArray[np.int64], float]:
         "lam": truth.lam[None],
         "psi": truth.psi[None],
         "rho": np.array([truth.rho]),
+        "mu_zeta": np.array([truth.mu_zeta]),
         "tau_zeta": np.array([truth.tau_zeta]),
+        "eps": np.array([truth.eps]),
+        "ell": np.array([truth.ell]),
+        "zeta": truth.zeta[None],
         "score": true_scores(truth, data.system_idx, len(data.systems))[None],
     }
-    true = _sbc_values(true_get)[0]
+    true = values(true_get)[0]
     ranks = (draws < true).sum(axis=0)
     return ranks.astype(np.int64), post.seconds
 
 
-def sbc() -> list[str]:
+def sbc(content: Content) -> list[str]:
+    names = SBC_GP_NAMES if content == "gp" else SBC_NAMES
+    # the gp runs get their own seeds, so the linked results stay as they were
+    first = 5000 if content == "gp" else 1000
+    jobs = [(content, seed) for seed in range(first, first + SBC_RUNS)]
     with ProcessPoolExecutor() as pool:
-        out = list(pool.map(sbc_run, range(1000, 1000 + SBC_RUNS), chunksize=10))
+        out = list(pool.map(sbc_run, jobs, chunksize=10))
     ranks = np.array([r for r, _ in out])
     seconds = np.array([s for _, s in out])
     n_kept = SBC_DRAWS // SBC_THIN
     edges = np.linspace(0, n_kept + 1, SBC_BINS + 1)
 
+    if content == "gp":
+        title = "## Simulation-based calibration, GP over systems"
+        design = [
+            "The same design for the model with a kernel over systems (docs/gp.md). Its",
+            "8 systems come in three families; systems 6 and 7 are unrated copies of the",
+            "rated 0 and 1, and 4 and 5 are a family with nothing rated. Every parameter,",
+            "eps and ell included, is drawn from its prior.",
+            "",
+        ]
+    else:
+        title = "## Simulation-based calibration"
+        design = []
     lines = [
-        "## Simulation-based calibration",
+        title,
         "",
+        *design,
         f"Talts et al. (2018). {SBC_RUNS} times: draw every parameter from the prior, simulate",
         "a small data set (8 systems x 20 items, 4 systems rated on 10 items, 2 Tobit and",
         f"2 probit scorers, about 20% of scorer values missing), fit one chain ({SBC_WARMUP}",
@@ -308,7 +384,7 @@ def sbc() -> list[str]:
         "|---|---|---|",
     ]
     pvals = []
-    for j, name in enumerate(SBC_NAMES):
+    for j, name in enumerate(names):
         counts, _ = np.histogram(ranks[:, j], bins=edges)
         p = float(stats.chisquare(counts).pvalue)
         pvals.append(p)
@@ -323,7 +399,7 @@ def sbc() -> list[str]:
         ax.axhspan(band[0], band[1], color=GREY, alpha=0.2, lw=0)
         ax.axhline(expect, color=MUTED, lw=0.8)
         ax.bar(edges[:-1], counts, width=np.diff(edges) * 0.9, align="edge", color=BLUE)
-        ax.set_title(f"{SBC_NAMES[j]}  (p {pvals[j]:.2f})", fontsize=7.5, loc="left")
+        ax.set_title(f"{names[j]}  (p {pvals[j]:.2f})", fontsize=7.5, loc="left")
         ax.set_yticks([0, int(expect), int(2 * expect)])
     for ax in axes[-1]:
         ax.set_xlabel("rank of the true value")
@@ -334,7 +410,7 @@ def sbc() -> list[str]:
         fontsize=9,
     )
     fig.tight_layout()
-    fig.savefig(FIGURES / "model_sbc.png")
+    fig.savefig(FIGURES / ("gp_sbc.png" if content == "gp" else "model_sbc.png"))
     plt.close(fig)
     return lines
 
@@ -346,14 +422,16 @@ def main() -> None:
     lines = [
         "# Sampler checks",
         "",
-        "Written by `scripts/check_model.py`; don't edit by hand. Both checks use the",
-        "model with content, which has every update the other version has and more.",
+        "Written by `scripts/check_model.py`; don't edit by hand. The recovery check and",
+        "the first SBC use the model with content, which has every update the one-factor",
+        "version has and more. The second SBC is for the GP over systems.",
         "",
         *rec,
         f"Worst ESS among the system scores in the recovery fit: "
         f"{min(ess_bulk(post.draws['score'][..., j]) for j in range(len(post.data.systems))):.0f}.",
         "",
-        *sbc(),
+        *sbc("linked"),
+        *sbc("gp"),
     ]
     RESULTS.write_text("\n".join(lines))
     print(f"wrote {RESULTS}")

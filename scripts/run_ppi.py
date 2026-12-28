@@ -451,7 +451,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
         f_in = ppi.fit_ridge(x[lab], y[lab], ALPHA).predict(x)
         out = []
         for sys in RATED_SYSTEMS:
-            # The default argument pins the current system. Without it every build
+            # The default argument fixes the current system. Without it every build
             # would see the last one in the loop.
             def build(f: Array, sys: str = sys) -> ppi.Sample:
                 return ppi.make_sample(r, sys, f, lab, every, finite=True)
@@ -481,7 +481,7 @@ def coverage(s: Setup, rng: np.random.Generator) -> list[str]:
         for j in range(len(RATED_SYSTEMS)):
             sl = slice(j * k, (j + 1) * k)
 
-            # Same trick as above: the default pins this system's slice.
+            # As above, the default argument fixes this system's slice.
             def build(f: Array, sl: slice = sl) -> ppi.Sample:
                 ff, st = f[sl], strat[sl]
                 return ppi.Sample(

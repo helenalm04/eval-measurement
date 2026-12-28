@@ -38,6 +38,34 @@ RATED_SYSTEMS = (
 )
 
 
+# What each system is, for the kernel over systems in docs/gp.md: its model family and
+# its size in billions of parameters. Fine-tunes and few-shot prompts of one base model
+# share both. gpt-oss is mixture-of-experts and this is its total size, not the part
+# that is active per token. I count qwen3.8-27b as its own family: it's a newer
+# generation than Qwen2.5, trained on different data.
+SYSTEM_INFO: dict[str, tuple[str, float]] = {
+    "base05-zeroshot": ("qwen2.5", 0.5),
+    "sft05-600": ("qwen2.5", 0.5),
+    "sft05-long": ("qwen2.5", 0.5),
+    "sft05-3ep": ("qwen2.5", 0.5),
+    "sft05-all": ("qwen2.5", 0.5),
+    "base-zeroshot": ("qwen2.5", 1.5),
+    "base-fewshot": ("qwen2.5", 1.5),
+    "sft-600": ("qwen2.5", 1.5),
+    "qwen3b-base": ("qwen2.5", 3.0),
+    "qwen7b-base": ("qwen2.5", 7.0),
+    "qwen14b-base": ("qwen2.5", 14.0),
+    "salamandra-2b": ("salamandra", 2.0),
+    "sala-fewshot": ("salamandra", 2.0),
+    "sala-mixed": ("salamandra", 2.0),
+    "sala-constraints": ("salamandra", 2.0),
+    "salamandra-7b": ("salamandra", 7.0),
+    "gpt-oss-20b": ("gpt-oss", 21.0),
+    "gpt-oss-120b": ("gpt-oss", 117.0),
+    "qwen3.8-27b": ("qwen3.8", 27.0),
+}
+
+
 def rating_to_100(rating: NDArray[np.float64]) -> NDArray[np.float64]:
     """Put a 1-5 rating on the harness's 0-100 scale: 1 is 0, 5 is 100."""
     return (rating - 1.0) / 4.0 * 100.0

@@ -16,6 +16,7 @@ from evalmeasure.model import (
     ModelData,
     Posterior,
     Priors,
+    correlation,
     cutpoints,
     draw_ratings,
 )
@@ -63,6 +64,8 @@ class Truth:
     lam: NDArray[np.float64]
     psi: NDArray[np.float64]
     q: NDArray[np.float64]
+    eps: float = float("nan")  # the "gp" kernel, if there is one
+    ell: float = float("nan")
 
 
 def _inv_gamma(rng: np.random.Generator, prior: tuple[float, float]) -> float:
@@ -89,13 +92,20 @@ def draw_from_prior(
     )
 
     mu_zeta = rho = tau_zeta = 0.0
+    eps = ell = float("nan")
     zeta = np.zeros(n_sys)
     if content != "none":
         tau_zeta = np.sqrt(_inv_gamma(rng, p.tau_zeta))
-        if content == "linked":
-            mu_zeta = float(rng.normal(0.0, p.mu_zeta_sd))
-            rho = float(rng.normal(0.0, p.rho_sd))
-        zeta = rng.normal(mu_zeta + rho * theta, tau_zeta)
+        mu_zeta = float(rng.normal(0.0, p.mu_zeta_sd))
+        rho = float(rng.normal(0.0, p.rho_sd))
+        if content == "gp":
+            eps = float(rng.beta(*p.eps))
+            ell = float(np.exp(rng.normal(0.0, p.log_ell_sd)))
+            corr = correlation(template.family, template.log_size, eps, ell)
+            chol = np.linalg.cholesky(corr + 1e-12 * np.eye(n_sys))
+            zeta = mu_zeta + rho * theta + tau_zeta * chol @ rng.standard_normal(n_sys)
+        else:
+            zeta = rng.normal(mu_zeta + rho * theta, tau_zeta)
 
     lam = np.abs(rng.normal(0.0, p.lam_sd, k))
     psi = np.where(template.binary, 1.0, np.sqrt(p.psi[1] / rng.gamma(p.psi[0], size=k)))
@@ -116,6 +126,8 @@ def draw_from_prior(
         lam=lam,
         psi=psi,
         q=q,
+        eps=eps,
+        ell=ell,
     )
 
 
@@ -211,6 +223,8 @@ def simulate(template: ModelData, truth: Truth, rng: np.random.Generator) -> Mod
         obs_x=np.where(status == INSIDE, xstar, np.nan),
         obs_status=status.astype(np.int64),
         focus=template.focus,
+        family=template.family,
+        log_size=template.log_size,
     )
 
 
@@ -240,7 +254,11 @@ def toy_design(
     rated_items: int = 10,
     p_seen: float = 0.8,
 ) -> ModelData:
-    """A small made-up design with placeholder values, for `simulate` to fill in."""
+    """A small made-up design with placeholder values, for `simulate` to fill in.
+
+    Systems come in pairs of one family at two sizes, and the families repeat every six
+    systems. With 8 systems and 4 rated: systems 6 and 7 are unrated copies of the rated
+    0 and 1 (same family and size), and 4 and 5 are a family with nothing rated."""
     sys_idx = np.repeat(np.arange(n_systems), n_items)
     item_idx = np.tile(np.arange(n_items), n_systems)
     n = len(sys_idx)
@@ -266,4 +284,6 @@ def toy_design(
         obs_x=np.full(len(r), np.nan),
         obs_status=np.zeros(len(r), dtype=np.int64),
         focus=focus,
+        family=((np.arange(n_systems) // 2) % 3).astype(np.int64),
+        log_size=0.8 * (np.arange(n_systems) % 2).astype(np.float64),
     )

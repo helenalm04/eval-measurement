@@ -1,7 +1,8 @@
 # Sampler checks
 
-Written by `scripts/check_model.py`; don't edit by hand. Both checks use the
-model with content, which has every update the other version has and more.
+Written by `scripts/check_model.py`; don't edit by hand. The recovery check and
+the first SBC use the model with content, which has every update the one-factor
+version has and more. The second SBC is for the GP over systems.
 
 ## Parameter recovery on data shaped like mine
 
@@ -62,7 +63,7 @@ right posterior that rank is uniform on 0..100. The p-value is a chi-square
 test of uniformity over 10 bins. With 16 tests, one p under 0.05 is
 expected by chance.
 
-Mean time per fit: 3.07 s.
+Mean time per fit: 6.03 s.
 
 | quantity | chi-square p | mean rank / 100 |
 |---|---|---|
@@ -82,3 +83,40 @@ Mean time per fit: 3.07 s.
 | rho | 0.663 | 0.491 |
 | tau_zeta | 0.243 | 0.475 |
 | score, unrated system | 0.249 | 0.533 |
+
+## Simulation-based calibration, GP over systems
+
+The same design for the model with a kernel over systems (docs/gp.md). Its
+8 systems come in three families; systems 6 and 7 are unrated copies of the
+rated 0 and 1, and 4 and 5 are a family with nothing rated. Every parameter,
+eps and ell included, is drawn from its prior.
+
+Talts et al. (2018). 400 times: draw every parameter from the prior, simulate
+a small data set (8 systems x 20 items, 4 systems rated on 10 items, 2 Tobit and
+2 probit scorers, about 20% of scorer values missing), fit one chain (500
+warm-up, 2000 draws, every 20th kept, so 100 draws), and
+record how many draws fall below the true value. If the sampler draws from the
+right posterior that rank is uniform on 0..100. The p-value is a chi-square
+test of uniformity over 10 bins. With 16 tests, one p under 0.05 is
+expected by chance.
+
+Mean time per fit: 5.85 s.
+
+| quantity | chi-square p | mean rank / 100 |
+|---|---|---|
+| mu_theta | 0.789 | 0.478 |
+| tau_theta | 0.363 | 0.516 |
+| sigma | 0.011 | 0.496 |
+| theta, rated system | 0.375 | 0.490 |
+| theta, unrated system | 0.068 | 0.484 |
+| gamma_2 | 0.954 | 0.499 |
+| lambda, Tobit scorer | 0.338 | 0.517 |
+| rho | 0.868 | 0.493 |
+| mu_zeta | 0.534 | 0.492 |
+| tau_zeta | 0.053 | 0.485 |
+| eps | 0.704 | 0.513 |
+| ell | 0.684 | 0.480 |
+| zeta, rated system | 0.154 | 0.502 |
+| score, rated system | 0.205 | 0.498 |
+| score, unrated copy of a rated one | 0.202 | 0.502 |
+| score, unrated, no rated relative | 0.901 | 0.500 |

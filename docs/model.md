@@ -748,6 +748,8 @@ the scorers can't see. The leave-one-system-out results say the same.
   my ratings, and it is also why it can't say much about a system I didn't rate. A
   second strong system didn't change that (section 7): the harness misses something
   different for each system. That is the real limit, not the sampler.
+  [`docs/gp.md`](gp.md) lets related systems share their content term, which helps
+  for fine-tunes of a base model I rated and not otherwise.
 - **Response-level calibration is too flat.** The model gives harness-0 responses 16
   where I gave 6, and harness-100 responses 59 where I gave 66. A linear-Gaussian link
   can't represent "one failed check sinks the answer" as sharply as it happens. A model

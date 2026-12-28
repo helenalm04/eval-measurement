@@ -425,8 +425,9 @@ $t$ quantile with about $n - H$ degrees of freedom instead of 1.96.
 | gpt-oss-120b − salamandra-2b | (a) | 47.2 [41.1, 53.3] | 18.6 | 49.4 [44.4, 54.4] |
 | | (b) | 46.4 [33.9, 59.0] | 18.8 [12.3, 25.4] | 47.5 [37.1, 58.0] |
 
-- **The fine-tune.** The harness says sft05-all beats its base by 13 points. My ratings
-  say 2 to 4 points. Whether that small gain is "real" depends on the target: on the
+- **The fine-tune.** The harness says sft05-all beats its base by 13 points over the
+  165 items. My ratings say 2 to 4 points. On the 50 rated items alone, unweighted, the
+  harness says +15.1 and my ratings +3.5, the numbers in catalan-posttraining. Whether that small gain is "real" depends on the target: on the
   67 v1 items the classical and cross-fit PPI++ intervals just exclude 0, but for items
   in general neither does. The harness overstates the gain by about a factor of four
   either way.
